@@ -1,5 +1,12 @@
 import { useState } from 'react';
-import { Modal, Platform, Pressable, Text, View } from 'react-native';
+import {
+  Modal,
+  Platform,
+  Pressable,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import DateTimePicker, {
   type DateTimePickerEvent,
 } from '@react-native-community/datetimepicker';
@@ -17,6 +24,8 @@ export interface DatePickerProps {
   showQuickToday?: boolean;
   allowClear?: boolean;
   placeholder?: string;
+  /** Renders iOS spinner inline instead of a nested Modal (use inside BottomSheet) */
+  inlineMode?: boolean;
 }
 
 function parseDateValue(dateStr: string): Date {
@@ -44,6 +53,7 @@ export function DatePicker({
   showQuickToday = false,
   allowClear = false,
   placeholder = 'Select date',
+  inlineMode = false,
 }: DatePickerProps) {
   const { colors, isDark } = useTheme();
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -176,7 +186,75 @@ export function DatePicker({
         />
       )}
 
-      {pickerOpen && Platform.OS === 'ios' && (
+      {pickerOpen && Platform.OS === 'ios' && inlineMode && (
+        <View
+          style={{
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: colors.surface,
+            padding: 12,
+            gap: 8,
+          }}
+        >
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              paddingHorizontal: 4,
+            }}
+          >
+            <TouchableOpacity onPress={() => setPickerOpen(false)}>
+              <Text
+                style={{
+                  fontFamily: FONTS.semibold,
+                  fontSize: 13,
+                  color: colors.textSecondary,
+                }}
+              >
+                Cancel
+              </Text>
+            </TouchableOpacity>
+            <Text
+              style={{
+                fontFamily: FONTS.bold,
+                fontSize: 13,
+                color: colors.text,
+              }}
+            >
+              {label ?? 'Choose Date'}
+            </Text>
+            <TouchableOpacity
+              onPress={() => {
+                onChange(formatDateToYYYYMMDD(iosDraft));
+                setPickerOpen(false);
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: FONTS.bold,
+                  fontSize: 13,
+                  color: colors.text,
+                }}
+              >
+                Done
+              </Text>
+            </TouchableOpacity>
+          </View>
+          <DateTimePicker
+            value={iosDraft}
+            mode="date"
+            display="spinner"
+            themeVariant={isDark ? 'dark' : 'light'}
+            onChange={(_, selected) => {
+              if (selected) setIosDraft(selected);
+            }}
+          />
+        </View>
+      )}
+
+      {pickerOpen && Platform.OS === 'ios' && !inlineMode && (
         <Modal
           transparent
           animationType="fade"

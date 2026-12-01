@@ -96,8 +96,9 @@ export default function ProfileScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
-          padding: 16,
-          paddingBottom: 40,
+          paddingHorizontal: 20,
+          paddingTop: 16,
+          paddingBottom: 96,
           gap: 20,
         }}
       >

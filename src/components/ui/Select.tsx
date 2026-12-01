@@ -19,6 +19,8 @@ export interface SelectProps {
   options: SelectOption[];
   error?: string;
   placeholder?: string;
+  /** Renders expandable options inline instead of opening a nested Modal (use inside BottomSheet) */
+  inlineDropdown?: boolean;
 }
 
 export function Select({
@@ -28,6 +30,7 @@ export function Select({
   options,
   error,
   placeholder = 'Select an option',
+  inlineDropdown = false,
 }: SelectProps) {
   const { colors } = useTheme();
   const [open, setOpen] = useState(false);
@@ -52,7 +55,7 @@ export function Select({
       <Pressable
         onPress={() => {
           void hapticLight();
-          setOpen(true);
+          setOpen((prev) => (inlineDropdown ? !prev : true));
         }}
         style={{
           flexDirection: 'row',
@@ -93,57 +96,122 @@ export function Select({
         </Text>
       )}
 
-      <BottomSheet
-        open={open}
-        onClose={() => setOpen(false)}
-        title={label ?? 'Select Option'}
-      >
-        <ScrollView
-          style={{ maxHeight: 360 }}
-          contentContainerStyle={{ gap: 8, paddingBottom: 12 }}
-          keyboardShouldPersistTaps="handled"
+      {inlineDropdown ? (
+        open && (
+          <View
+            style={{
+              borderRadius: 16,
+              borderWidth: 1,
+              borderColor: colors.border,
+              backgroundColor: colors.surface,
+              padding: 8,
+            }}
+          >
+            <ScrollView
+              style={{ maxHeight: 240 }}
+              nestedScrollEnabled
+              contentContainerStyle={{ gap: 6 }}
+              keyboardShouldPersistTaps="handled"
+            >
+              {options.map((opt) => {
+                const isSelected = opt.value === value;
+                return (
+                  <Pressable
+                    key={opt.value}
+                    disabled={opt.disabled}
+                    onPress={() => {
+                      void hapticSelection();
+                      onChange(opt.value);
+                      setOpen(false);
+                    }}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      minHeight: 42,
+                      borderRadius: 12,
+                      paddingHorizontal: 14,
+                      borderWidth: 1,
+                      borderColor: isSelected ? colors.primary : colors.border,
+                      backgroundColor: isSelected ? colors.primary : colors.card,
+                      opacity: opt.disabled ? 0.45 : 1,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontFamily: isSelected ? FONTS.bold : FONTS.medium,
+                        fontSize: 13,
+                        color: isSelected
+                          ? colors.primaryForeground
+                          : colors.text,
+                      }}
+                    >
+                      {opt.label}
+                    </Text>
+                    {isSelected && (
+                      <Check size={15} color={colors.primaryForeground} />
+                    )}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        )
+      ) : (
+        <BottomSheet
+          open={open}
+          onClose={() => setOpen(false)}
+          title={label ?? 'Select Option'}
         >
-          {options.map((opt) => {
-            const isSelected = opt.value === value;
-            return (
-              <Pressable
-                key={opt.value}
-                disabled={opt.disabled}
-                onPress={() => {
-                  void hapticSelection();
-                  onChange(opt.value);
-                  setOpen(false);
-                }}
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  minHeight: 48,
-                  borderRadius: 16,
-                  paddingHorizontal: 16,
-                  borderWidth: 1,
-                  borderColor: isSelected ? colors.primary : colors.border,
-                  backgroundColor: isSelected ? colors.primary : colors.card,
-                  opacity: opt.disabled ? 0.45 : 1,
-                }}
-              >
-                <Text
+          <ScrollView
+            style={{ maxHeight: 360 }}
+            contentContainerStyle={{ gap: 8, paddingBottom: 12 }}
+            keyboardShouldPersistTaps="handled"
+          >
+            {options.map((opt) => {
+              const isSelected = opt.value === value;
+              return (
+                <Pressable
+                  key={opt.value}
+                  disabled={opt.disabled}
+                  onPress={() => {
+                    void hapticSelection();
+                    onChange(opt.value);
+                    setOpen(false);
+                  }}
                   style={{
-                    fontFamily: isSelected ? FONTS.bold : FONTS.medium,
-                    fontSize: 14,
-                    color: isSelected ? colors.primaryForeground : colors.text,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    minHeight: 48,
+                    borderRadius: 16,
+                    paddingHorizontal: 16,
+                    borderWidth: 1,
+                    borderColor: isSelected ? colors.primary : colors.border,
+                    backgroundColor: isSelected ? colors.primary : colors.card,
+                    opacity: opt.disabled ? 0.45 : 1,
                   }}
                 >
-                  {opt.label}
-                </Text>
-                {isSelected && (
-                  <Check size={16} color={colors.primaryForeground} />
-                )}
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </BottomSheet>
+                  <Text
+                    style={{
+                      fontFamily: isSelected ? FONTS.bold : FONTS.medium,
+                      fontSize: 14,
+                      color: isSelected
+                        ? colors.primaryForeground
+                        : colors.text,
+                    }}
+                  >
+                    {opt.label}
+                  </Text>
+                  {isSelected && (
+                    <Check size={16} color={colors.primaryForeground} />
+                  )}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </BottomSheet>
+      )}
     </View>
   );
 }

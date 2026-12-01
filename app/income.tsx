@@ -80,8 +80,9 @@ export default function IncomeScreen() {
           />
         }
         contentContainerStyle={{
-          padding: 16,
-          paddingBottom: 40,
+          paddingHorizontal: 20,
+          paddingTop: 16,
+          paddingBottom: 48,
           gap: 16,
         }}
       >

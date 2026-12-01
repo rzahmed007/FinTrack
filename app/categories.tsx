@@ -450,8 +450,9 @@ export default function CategoriesScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
-          padding: 16,
-          paddingBottom: 40,
+          paddingHorizontal: 20,
+          paddingTop: 16,
+          paddingBottom: 48,
           gap: 14,
         }}
       >
@@ -680,6 +681,7 @@ export default function CategoriesScreen() {
                   />
                   <Select
                     label="Type"
+                    inlineDropdown
                     value={row.type}
                     onChange={(val) =>
                       updateDraftRow(row.tempId, {
@@ -694,6 +696,7 @@ export default function CategoriesScreen() {
                   {row.type === 'expense' && (
                     <Select
                       label="Group"
+                      inlineDropdown
                       value={row.expenseGroup}
                       onChange={(val) =>
                         updateDraftRow(row.tempId, {
@@ -708,6 +711,7 @@ export default function CategoriesScreen() {
                   )}
                   <Select
                     label="Icon"
+                    inlineDropdown
                     value={row.icon}
                     onChange={(val) =>
                       updateDraftRow(row.tempId, { icon: val })
@@ -741,6 +745,7 @@ export default function CategoriesScreen() {
               />
               <Select
                 label="Type"
+                inlineDropdown
                 value={bulkType}
                 onChange={(val) => setBulkType(val as TransactionType)}
                 options={[
@@ -751,6 +756,7 @@ export default function CategoriesScreen() {
               {bulkType === 'expense' && (
                 <Select
                   label="Group"
+                  inlineDropdown
                   value={bulkGroup}
                   onChange={(val) => setBulkGroup(val as ExpenseGroup)}
                   options={[
@@ -761,6 +767,7 @@ export default function CategoriesScreen() {
               )}
               <Select
                 label="Icon"
+                inlineDropdown
                 value={bulkIcon}
                 onChange={setBulkIcon}
                 options={CATEGORY_ICON_NAMES.map((ic) => ({
@@ -803,6 +810,7 @@ export default function CategoriesScreen() {
           />
           <Select
             label="Type"
+            inlineDropdown
             value={editType}
             onChange={(val) => setEditType(val as TransactionType)}
             options={[
@@ -813,6 +821,7 @@ export default function CategoriesScreen() {
           {editType === 'expense' && (
             <Select
               label="Expense Group"
+              inlineDropdown
               value={editGroup}
               onChange={(val) => setEditGroup(val as ExpenseGroup)}
               options={[

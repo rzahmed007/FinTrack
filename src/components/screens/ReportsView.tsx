@@ -290,6 +290,7 @@ export function ReportsView({ showBack = false }: { showBack?: boolean }) {
   const [filters, setFilters] = useState<ReportFilters>(DEFAULT_FILTERS);
 
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+  const [customRangeSheetOpen, setCustomRangeSheetOpen] = useState(false);
   const [exportSheetOpen, setExportSheetOpen] = useState(false);
   const [drilldown, setDrilldown] = useState<DrilldownModalState | null>(null);
   const [exportingFormat, setExportingFormat] =
@@ -720,6 +721,9 @@ export function ReportsView({ showBack = false }: { showBack?: boolean }) {
                 onPress={() => {
                   void hapticSelection();
                   setPreset(item.id);
+                  if (item.id === 'custom') {
+                    setCustomRangeSheetOpen(true);
+                  }
                 }}
                 style={{
                   minHeight: 40,
@@ -747,27 +751,45 @@ export function ReportsView({ showBack = false }: { showBack?: boolean }) {
         </ScrollView>
 
         {preset === 'custom' && (
-          <View
+          <TouchableOpacity
+            activeOpacity={0.78}
+            onPress={() => {
+              void hapticLight();
+              setCustomRangeSheetOpen(true);
+            }}
             style={{
-              borderRadius: 20,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              borderRadius: 16,
               borderWidth: 1,
               borderColor: colors.border,
-              backgroundColor: colors.card,
-              padding: 16,
-              gap: 12,
+              backgroundColor: colors.surface,
+              paddingHorizontal: 14,
+              paddingVertical: 11,
+              gap: 8,
             }}
           >
-            <DatePicker
-              label="Start Date"
-              value={customStart}
-              onChange={setCustomStart}
-            />
-            <DatePicker
-              label="End Date"
-              value={customEnd}
-              onChange={setCustomEnd}
-            />
-          </View>
+            <Text
+              style={{
+                fontFamily: FONTS.medium,
+                fontSize: 12,
+                color: colors.text,
+              }}
+            >
+              Custom: {range.label}
+            </Text>
+            <Text
+              style={{
+                fontFamily: FONTS.bold,
+                fontSize: 12,
+                color: colors.text,
+                textDecorationLine: 'underline',
+              }}
+            >
+              Change Dates
+            </Text>
+          </TouchableOpacity>
         )}
 
         {activeFilterCount > 0 && (
@@ -2332,6 +2354,32 @@ export function ReportsView({ showBack = false }: { showBack?: boolean }) {
             fullWidth
           >
             Export as CSV (.csv)
+          </Button>
+        </View>
+      </BottomSheet>
+
+      {/* Custom Date Range BottomSheet */}
+      <BottomSheet
+        open={customRangeSheetOpen}
+        onClose={() => setCustomRangeSheetOpen(false)}
+        title="Custom Date Range"
+        description="Choose start and end dates for your report"
+      >
+        <View style={{ gap: 14 }}>
+          <DatePicker
+            label="Start Date"
+            inlineMode
+            value={customStart}
+            onChange={setCustomStart}
+          />
+          <DatePicker
+            label="End Date"
+            inlineMode
+            value={customEnd}
+            onChange={setCustomEnd}
+          />
+          <Button onPress={() => setCustomRangeSheetOpen(false)} fullWidth>
+            Apply Range
           </Button>
         </View>
       </BottomSheet>

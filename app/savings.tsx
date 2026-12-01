@@ -464,6 +464,7 @@ export default function SavingsScreen() {
           />
           <DatePicker
             label="Target Date (Optional)"
+            inlineMode
             value={goalDate}
             allowClear
             placeholder="No deadline"
@@ -511,6 +512,7 @@ export default function SavingsScreen() {
           />
           <DatePicker
             label="Date"
+            inlineMode
             value={transferDate}
             onChange={setTransferDate}
             showQuickToday

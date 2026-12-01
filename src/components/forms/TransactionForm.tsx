@@ -320,6 +320,7 @@ export function TransactionForm({
         render={({ field }) => (
           <Select
             label="Category"
+            inlineDropdown
             value={field.value}
             onChange={field.onChange}
             error={errors.categoryId?.message}
@@ -395,6 +396,7 @@ export function TransactionForm({
         render={({ field }) => (
           <DatePicker
             label="Date"
+            inlineMode
             value={field.value}
             onChange={field.onChange}
             showQuickToday
