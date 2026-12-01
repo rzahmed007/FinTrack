@@ -208,7 +208,7 @@ export function calculateMonthlySummary(params: {
         otherIncomePaise += tx.amountPaise;
       }
     } else {
-      if (isFixedExpenseCategory(tx.categoryId, categoryMap)) {
+      if (tx.emiId || isFixedExpenseCategory(tx.categoryId, categoryMap)) {
         fixedExpensesPaise += tx.amountPaise;
       } else {
         variableExpensesPaise += tx.amountPaise;
@@ -496,7 +496,7 @@ export function calculateYearlySummary(
       }
     } else {
       row.expensesPaise += tx.amountPaise;
-      if (isFixedExpenseCategory(tx.categoryId, categoryMap)) {
+      if (tx.emiId || isFixedExpenseCategory(tx.categoryId, categoryMap)) {
         row.fixedExpensesPaise += tx.amountPaise;
       } else {
         row.variableExpensesPaise += tx.amountPaise;

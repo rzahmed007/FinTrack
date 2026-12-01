@@ -36,16 +36,16 @@ export function MobileHeader({
   return (
     <View
       style={{
-        paddingTop: Math.max(insets.top, 8) + 6,
-        paddingBottom: 12,
-        paddingHorizontal: 16,
+        paddingTop: Math.max(insets.top, 8) + 8,
+        paddingBottom: 14,
+        paddingHorizontal: 20,
         borderBottomWidth: 1,
         borderBottomColor: colors.border,
         backgroundColor: colors.background,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        gap: 10,
+        gap: 12,
       }}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>

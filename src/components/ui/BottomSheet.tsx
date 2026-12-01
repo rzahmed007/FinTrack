@@ -141,12 +141,12 @@ export function BottomSheet({
           )}
 
           <ScrollView
-            keyboardShouldPersistTaps="handled"
+            keyboardShouldPersistTaps="always"
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{
               paddingHorizontal: 20,
               paddingTop: 16,
-              paddingBottom: 12,
+              paddingBottom: 16,
             }}
           >
             {children}

@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
 import {
+  Pressable,
   Text,
   TextInput,
   View,
@@ -33,6 +34,7 @@ export function Input({
 }: InputProps) {
   const { colors } = useTheme();
   const [focused, setFocused] = useState(false);
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   return (
     <View style={[{ width: '100%', gap: 6 }, containerStyle]}>
@@ -49,11 +51,12 @@ export function Input({
           {label}
         </Text>
       )}
-      <View
+      <Pressable
+        onPress={() => inputRef.current?.focus()}
         style={{
           flexDirection: 'row',
           alignItems: multiline ? 'flex-start' : 'center',
-          minHeight: multiline ? 96 : 46,
+          minHeight: multiline ? 96 : 48,
           borderRadius: 16,
           borderWidth: focused || error ? 1.5 : 1,
           borderColor: error
@@ -69,7 +72,10 @@ export function Input({
       >
         {leftAdornment && <View>{leftAdornment}</View>}
         <TextInput
+          ref={inputRef}
           placeholderTextColor={colors.textSecondary}
+          selectionColor={colors.text}
+          cursorColor={colors.text}
           multiline={multiline}
           onFocus={(e) => {
             setFocused(true);
@@ -82,10 +88,11 @@ export function Input({
           style={[
             {
               flex: 1,
+              minHeight: multiline ? 76 : 42,
               fontFamily: FONTS.medium,
               fontSize: 14,
               color: colors.text,
-              paddingVertical: multiline ? 0 : 10,
+              paddingVertical: multiline ? 0 : 8,
               textAlignVertical: multiline ? 'top' : 'center',
             },
             style,
@@ -93,7 +100,7 @@ export function Input({
           {...props}
         />
         {rightAdornment && <View>{rightAdornment}</View>}
-      </View>
+      </Pressable>
       {error ? (
         <Text
           style={{

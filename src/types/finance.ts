@@ -92,6 +92,8 @@ export interface EMIItem {
   id: string;
   userId: string;
   name: string;
+  /** EMI category label e.g. 'AC', 'Laptop', 'Phone', 'Bike', 'Other' */
+  emiCategory?: string;
   categoryId: CategoryId;
   monthlyInstallmentPaise: number;
   /** Configurable; null when user hasn't specified loan tenure yet */

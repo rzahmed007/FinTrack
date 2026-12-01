@@ -10,7 +10,7 @@ import {
   PiggyBank,
   Settings,
   Tags,
-  Wallet,
+  // Wallet,
 } from 'lucide-react-native';
 import { MobileHeader } from '@/components/layout/MobileHeader';
 import { Badge } from '@/components/ui/Badge';
@@ -35,12 +35,12 @@ const MODULE_LINKS = [
     route: '/expenses',
     icon: ArrowUpRight,
   },
-  {
-    title: 'Monthly Budget',
-    subtitle: 'Planned budget, allocations & daily allowance',
-    route: '/(tabs)/budget',
-    icon: Wallet,
-  },
+  // {
+  //   title: 'Monthly Budget',
+  //   subtitle: 'Planned budget, allocations & daily allowance',
+  //   route: '/(tabs)/budget',
+  //   icon: Wallet,
+  // },
   {
     title: 'EMI Management',
     subtitle: 'Installments & duplicate-safe tracking',

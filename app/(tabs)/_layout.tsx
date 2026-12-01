@@ -1,7 +1,7 @@
 import { TouchableOpacity, View } from 'react-native';
 import { Tabs } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Home, ListOrdered, Plus, User, Wallet } from 'lucide-react-native';
+import { Home, ListOrdered, Plus, User /*, Wallet */ } from 'lucide-react-native';
 import { useFinance } from '@/contexts/FinanceContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { hapticLight, hapticSelection } from '@/lib/haptics';
@@ -106,19 +106,21 @@ export default function TabsLayout() {
         }}
       />
 
+      {/* Budget tab hidden/commented out for now */}
       <Tabs.Screen
         name="budget"
         options={{
-          title: 'Budget',
-          tabBarIcon: ({ color, size }) => (
-            <Wallet size={size - 2} color={color} />
-          ),
+          href: null,
+          // title: 'Budget',
+          // tabBarIcon: ({ color, size }) => (
+          //   <Wallet size={size - 2} color={color} />
+          // ),
         }}
-        listeners={{
-          tabPress: () => {
-            void hapticSelection();
-          },
-        }}
+        // listeners={{
+        //   tabPress: () => {
+        //     void hapticSelection();
+        //   },
+        // }}
       />
 
       <Tabs.Screen

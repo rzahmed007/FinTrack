@@ -199,6 +199,41 @@ describe('Financial calculation engine', () => {
     expect(canRecordEMIPayment(emi, '2026-11', existingTxs).allowed).toBe(true);
   });
 
+  it('counts any EMI-linked expense as fixed expense regardless of category', () => {
+    const budget = createDefaultBudgetConfig(DEFAULT_USER_ID, '2026-11');
+    const txs: Transaction[] = [
+      makeTx({ id: 's1', type: 'income', categoryId: 'salary', amountPaise: 1500000 }),
+      makeTx({
+        id: 'tx_ac_1',
+        type: 'expense',
+        categoryId: 'other_expenses',
+        amountPaise: 330000,
+        emiId: 'emi_ac',
+        emiInstallmentKey: '2026-11',
+      }),
+      makeTx({
+        id: 'tx_laptop_1',
+        type: 'expense',
+        categoryId: 'other_expenses',
+        amountPaise: 450000,
+        emiId: 'emi_laptop',
+        emiInstallmentKey: '2026-11',
+      }),
+    ];
+
+    const summary = calculateMonthlySummary({
+      year: 2026,
+      month: 11,
+      transactions: txs,
+      categories: DEFAULT_CATEGORIES,
+      budgetConfig: budget,
+      referenceDateIST: '2026-11-26',
+    });
+
+    expect(summary.fixedExpensesPaise).toBe(780000);
+    expect(summary.variableExpensesPaise).toBe(0);
+  });
+
   it('keeps savings transfers separate from expenses and computes yearly totals', () => {
     const txs: Transaction[] = [
       makeTx({ id: 't1', type: 'income', categoryId: 'salary', amountPaise: 1500000, date: '2026-10-01' }),

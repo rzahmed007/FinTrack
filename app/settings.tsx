@@ -7,7 +7,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+// import { useRouter } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -37,7 +37,7 @@ import { FONTS } from '@/lib/theme';
 import { formatRupeeInputValue, rupeesToPaise } from '@/utils/currency';
 
 export default function SettingsScreen() {
-  const router = useRouter();
+  // const router = useRouter();
   const { user, updateProfile, signOut } = useAuth();
   const { clearAllData, exportBackupJson, importBackupJson } = useFinance();
   const { colors } = useTheme();
@@ -223,14 +223,14 @@ export default function SettingsScreen() {
           >
             Save Preferences
           </Button>
-          <Button
+          {/* <Button
             variant="outline"
             size="sm"
             onPress={() => router.push('/(tabs)/budget')}
             fullWidth
           >
             Edit Monthly Salary & Fixed Plan
-          </Button>
+          </Button> */}
         </View>
 
         {/* Monochrome Theme */}

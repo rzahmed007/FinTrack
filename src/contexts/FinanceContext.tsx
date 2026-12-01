@@ -109,6 +109,7 @@ interface FinanceContextValue {
     emi: EMIItem;
     installmentKey: string;
     paidDate: string;
+    amountPaise?: number;
     note?: string;
   }) => Promise<void>;
   upsertEMI: (emi: EMIItem) => Promise<EMIItem>;
@@ -330,6 +331,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       emi: EMIItem;
       installmentKey: string;
       paidDate: string;
+      amountPaise?: number;
       note?: string;
     }) => {
       const result = await recordEMIPayment({
@@ -339,6 +341,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         installmentKey: params.installmentKey,
         paidDate: params.paidDate,
         existingTransactions: transactions,
+        amountPaise: params.amountPaise,
         note: params.note,
       });
 

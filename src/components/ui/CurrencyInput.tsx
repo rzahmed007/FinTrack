@@ -1,10 +1,19 @@
-import { useState } from 'react';
-import { Text, TextInput, View, type TextInputProps } from 'react-native';
+import { useRef, useState, type ComponentRef } from 'react';
+import {
+  Pressable,
+  Text,
+  TextInput,
+  View,
+  type TextInputProps,
+} from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import { FONTS } from '@/lib/theme';
 
 export interface CurrencyInputProps
-  extends Omit<TextInputProps, 'value' | 'onChange' | 'onChangeText' | 'keyboardType'> {
+  extends Omit<
+    TextInputProps,
+    'value' | 'onChange' | 'onChangeText' | 'keyboardType'
+  > {
   value: string;
   onChange: (value: string) => void;
   label?: string;
@@ -25,6 +34,7 @@ export function CurrencyInput({
 }: CurrencyInputProps) {
   const { colors } = useTheme();
   const [focused, setFocused] = useState(false);
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   const handleChangeText = (raw: string) => {
     const sanitized = raw.replace(/[^0-9.]/g, '');
@@ -54,11 +64,12 @@ export function CurrencyInput({
           {label}
         </Text>
       )}
-      <View
+      <Pressable
+        onPress={() => inputRef.current?.focus()}
         style={{
           flexDirection: 'row',
           alignItems: 'center',
-          minHeight: isHero ? 68 : 46,
+          minHeight: isHero ? 68 : 48,
           borderRadius: 18,
           borderWidth: focused || error ? 1.5 : 1,
           borderColor: error
@@ -81,11 +92,15 @@ export function CurrencyInput({
           ₹
         </Text>
         <TextInput
+          ref={inputRef}
           value={value}
           onChangeText={handleChangeText}
           keyboardType="decimal-pad"
+          returnKeyType="done"
           placeholder={placeholder}
           placeholderTextColor={colors.textSecondary}
+          selectionColor={colors.text}
+          cursorColor={colors.text}
           onFocus={(e) => {
             setFocused(true);
             onFocus?.(e);
@@ -96,15 +111,15 @@ export function CurrencyInput({
           }}
           style={{
             flex: 1,
+            minHeight: isHero ? 52 : 42,
             fontFamily: isHero ? FONTS.extrabold : FONTS.semibold,
-            fontSize: isHero ? 32 : 15,
+            fontSize: isHero ? 30 : 15,
             color: colors.text,
-            paddingVertical: isHero ? 8 : 10,
-            fontVariant: ['tabular-nums'],
+            paddingVertical: 0,
           }}
           {...props}
         />
-      </View>
+      </Pressable>
       {error && (
         <Text
           style={{

@@ -22,6 +22,7 @@ export async function recordEMIPayment(params: {
   installmentKey: string;
   paidDate: string;
   existingTransactions: Transaction[];
+  amountPaise?: number;
   note?: string;
 }): Promise<RecordEMIPaymentResult> {
   const {
@@ -31,6 +32,7 @@ export async function recordEMIPayment(params: {
     installmentKey,
     paidDate,
     existingTransactions,
+    amountPaise,
     note,
   } = params;
 
@@ -39,13 +41,19 @@ export async function recordEMIPayment(params: {
     throw new Error(check.reason ?? 'Cannot record duplicate EMI payment.');
   }
 
+  const paidAmountPaise = Math.max(
+    0,
+    Math.trunc(amountPaise ?? emi.monthlyInstallmentPaise),
+  );
   const installmentNumber = emi.payments.length + 1;
   const transaction = await repos.transactions.create(userId, {
     type: 'expense',
-    amountPaise: emi.monthlyInstallmentPaise,
+    amountPaise: paidAmountPaise,
     categoryId: emi.categoryId,
     date: paidDate,
-    note: note?.trim() || `${emi.name} installment (${installmentKey})`,
+    note:
+      note?.trim() ||
+      `${emi.name}${emi.emiCategory ? ` (${emi.emiCategory})` : ''} • ${installmentKey}`,
     emiId: emi.id,
     emiInstallmentKey: installmentKey,
   });
@@ -55,7 +63,7 @@ export async function recordEMIPayment(params: {
     emiId: emi.id,
     installmentKey,
     installmentNumber,
-    amountPaise: emi.monthlyInstallmentPaise,
+    amountPaise: paidAmountPaise,
     paidDate,
     transactionId: transaction.id,
     note: note?.trim() || undefined,

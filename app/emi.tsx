@@ -1,30 +1,73 @@
 import { useMemo, useState } from 'react';
-import { RefreshControl, ScrollView, View } from 'react-native';
-import { CalendarClock, Check, Plus, ShieldCheck, Trash2 } from 'lucide-react-native';
+import {
+  RefreshControl,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import Animated, {
+  FadeInDown,
+  LinearTransition,
+} from 'react-native-reanimated';
+import {
+  Check,
+  Plus,
+  Trash2,
+} from 'lucide-react-native';
 import { EMICard } from '@/components/finance/EMICard';
-import { StatCard } from '@/components/finance/StatCard';
+import { MonthSelector } from '@/components/finance/MonthSelector';
 import { MobileHeader } from '@/components/layout/MobileHeader';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/Button';
+import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import { ConfirmationDialog } from '@/components/ui/ConfirmationDialog';
 import { CurrencyInput } from '@/components/ui/CurrencyInput';
-import { DatePicker } from '@/components/ui/DatePicker';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Input } from '@/components/ui/Input';
-import { Select } from '@/components/ui/Select';
 import { useAuth } from '@/contexts/AuthContext';
 import { useFinance } from '@/contexts/FinanceContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useToast } from '@/contexts/ToastContext';
 import { DEFAULT_USER_ID } from '@/data/defaults';
+import { hapticLight, hapticSelection } from '@/lib/haptics';
+import { FONTS } from '@/lib/theme';
 import { generateId } from '@/lib/utils';
-import type { EMIItem } from '@/types/finance';
+import type { EMIItem, MonthYear } from '@/types/finance';
 import {
   formatINR,
   formatRupeeInputValue,
   rupeesToPaise,
 } from '@/utils/currency';
 import { getTodayIST, toMonthKey } from '@/utils/date';
+
+const EMI_PRESET_CATEGORIES = [
+  { key: 'AC', label: 'AC', icon: 'Wind' },
+  { key: 'Laptop', label: 'Laptop', icon: 'Laptop' },
+  { key: 'Phone', label: 'Phone', icon: 'Smartphone' },
+  { key: 'Bike', label: 'Bike', icon: 'Car' },
+  { key: 'Appliance', label: 'Appliance', icon: 'Zap' },
+  { key: 'Other', label: 'Other', icon: 'Tag' },
+] as const;
+
+const PRESET_ICON_LOOKUP: Record<string, string> = {
+  AC: 'Wind',
+  Laptop: 'Laptop',
+  Phone: 'Smartphone',
+  Bike: 'Car',
+  Appliance: 'Zap',
+  Other: 'Tag',
+};
+
+function resolveEmiCategoryLabel(emi: EMIItem): string {
+  if (emi.emiCategory?.trim()) return emi.emiCategory.trim();
+  const lower = emi.name.toLowerCase();
+  if (lower.includes('ac') || lower.includes('air')) return 'AC';
+  if (lower.includes('laptop') || lower.includes('mac')) return 'Laptop';
+  if (lower.includes('phone') || lower.includes('mobile')) return 'Phone';
+  if (lower.includes('bike') || lower.includes('car')) return 'Bike';
+  return 'Other';
+}
 
 export default function EMIScreen() {
   const { user } = useAuth();
@@ -39,62 +82,84 @@ export default function EMIScreen() {
     upsertEMI,
     deleteEMI,
   } = useFinance();
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { showToast } = useToast();
 
+  const [selectedFilter, setSelectedFilter] = useState<string>('All');
   const [configTarget, setConfigTarget] = useState<EMIItem | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<EMIItem | null>(null);
 
-  const expenseCategories = useMemo(
-    () => categories.filter((c) => c.type === 'expense'),
+  // Minimal Add / Edit EMI form state
+  const [emiCategoryInput, setEmiCategoryInput] = useState('AC');
+  const [nameInput, setNameInput] = useState('AC');
+  const [monthlyInput, setMonthlyInput] = useState('');
+  const [createMonthYear, setCreateMonthYear] =
+    useState<MonthYear>(selectedMonthYear);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const defaultLedgerCategoryId = useMemo(
+    () =>
+      categories.find((c) => c.id === 'ac_emi')?.id ??
+      categories.find((c) => c.type === 'expense' && c.expenseGroup === 'fixed')
+        ?.id ??
+      categories.find((c) => c.type === 'expense')?.id ??
+      'other_expenses',
     [categories],
   );
 
-  const defaultEmiCategory = useMemo(
-    () =>
-      expenseCategories.find((c) => c.id === 'ac_emi')?.id ??
-      expenseCategories.find((c) => c.expenseGroup === 'fixed')?.id ??
-      expenseCategories[0]?.id ??
-      'other_expenses',
-    [expenseCategories],
-  );
+  const categoryTotals = useMemo(() => {
+    const map = new Map<string, { paidPaise: number; count: number }>();
+    for (const emi of emis) {
+      const cat = resolveEmiCategoryLabel(emi);
+      const paid = emi.payments.reduce((s, p) => s + p.amountPaise, 0);
+      const prev = map.get(cat) ?? { paidPaise: 0, count: 0 };
+      map.set(cat, {
+        paidPaise: prev.paidPaise + paid,
+        count: prev.count + 1,
+      });
+    }
+    return map;
+  }, [emis]);
 
-  const [nameInput, setNameInput] = useState('');
-  const [monthlyInput, setMonthlyInput] = useState('');
-  const [tenureInput, setTenureInput] = useState('');
-  const [totalLoanInput, setTotalLoanInput] = useState('');
-  const [dueDayInput, setDueDayInput] = useState('5');
-  const [startDateInput, setStartDateInput] = useState(getTodayIST());
-  const [categoryInput, setCategoryInput] = useState(defaultEmiCategory);
-  const [isSaving, setIsSaving] = useState(false);
+  const filterChips = useMemo(() => {
+    const keys = Array.from(categoryTotals.keys());
+    return ['All', ...keys];
+  }, [categoryTotals]);
+
+  const filteredEmis = useMemo(() => {
+    if (selectedFilter === 'All') return emis;
+    return emis.filter((e) => resolveEmiCategoryLabel(e) === selectedFilter);
+  }, [emis, selectedFilter]);
+
+  const activeFilterStats = useMemo(() => {
+    const list = filteredEmis;
+    const totalPaid = list.reduce(
+      (sum, e) => sum + e.payments.reduce((s, p) => s + p.amountPaise, 0),
+      0,
+    );
+    const monthlyTotal = list
+      .filter((e) => e.status === 'active')
+      .reduce((sum, e) => sum + e.monthlyInstallmentPaise, 0);
+    const totalPaymentsCount = list.reduce((s, e) => s + e.payments.length, 0);
+    return { totalPaid, monthlyTotal, totalPaymentsCount };
+  }, [filteredEmis]);
 
   const openConfigure = (emi: EMIItem) => {
     setConfigTarget(emi);
+    setEmiCategoryInput(resolveEmiCategoryLabel(emi));
     setNameInput(emi.name);
     setMonthlyInput(formatRupeeInputValue(emi.monthlyInstallmentPaise));
-    setTenureInput(
-      emi.totalInstallments !== null ? String(emi.totalInstallments) : '',
-    );
-    setTotalLoanInput(
-      emi.totalLoanPaise !== null
-        ? formatRupeeInputValue(emi.totalLoanPaise)
-        : '',
-    );
-    setDueDayInput(String(emi.dueDay));
-    setStartDateInput(emi.startDate);
-    setCategoryInput(emi.categoryId);
   };
 
   const openCreate = () => {
+    void hapticLight();
     setConfigTarget(null);
-    setNameInput('');
+    const initialCat = selectedFilter !== 'All' ? selectedFilter : 'AC';
+    setEmiCategoryInput(initialCat);
+    setNameInput(initialCat === 'Other' ? '' : initialCat);
     setMonthlyInput('');
-    setTenureInput('');
-    setTotalLoanInput('');
-    setDueDayInput('5');
-    setStartDateInput(getTodayIST());
-    setCategoryInput(defaultEmiCategory);
+    setCreateMonthYear(selectedMonthYear);
     setCreateOpen(true);
   };
 
@@ -104,98 +169,104 @@ export default function EMIScreen() {
   };
 
   const handleSaveEMI = async () => {
-    const monthlyPaise = rupeesToPaise(monthlyInput);
-    if (!nameInput.trim() || monthlyPaise <= 0) {
+    const cleanName = nameInput.trim() || emiCategoryInput;
+    const amountPaise = rupeesToPaise(monthlyInput);
+    if (!cleanName || amountPaise <= 0) {
       showToast({
         variant: 'error',
-        title: 'Enter EMI name and valid monthly installment',
+        title: 'Enter EMI name and valid amount',
       });
       return;
     }
 
-    const parsedTenure = tenureInput.trim()
-      ? parseInt(tenureInput.trim(), 10)
-      : null;
-    const parsedTotalLoan = totalLoanInput.trim()
-      ? rupeesToPaise(totalLoanInput.trim())
-      : null;
-    const dueDay = Math.min(28, Math.max(1, parseInt(dueDayInput, 10) || 5));
-
     setIsSaving(true);
     try {
+      if (configTarget) {
+        await upsertEMI({
+          ...configTarget,
+          name: cleanName,
+          emiCategory: emiCategoryInput,
+          monthlyInstallmentPaise: amountPaise,
+        });
+        closeForm();
+        return;
+      }
+
+      const installmentKey = toMonthKey(
+        createMonthYear.year,
+        createMonthYear.month,
+      );
+      const todayIST = getTodayIST();
+
+      const existing = emis.find(
+        (e) =>
+          e.status === 'active' &&
+          e.name.trim().toLowerCase() === cleanName.toLowerCase() &&
+          resolveEmiCategoryLabel(e) === emiCategoryInput,
+      );
+
+      if (existing) {
+        await payEMIInstallment({
+          emi: existing,
+          installmentKey,
+          paidDate: todayIST,
+          amountPaise,
+        });
+        closeForm();
+        setSelectedFilter(resolveEmiCategoryLabel(existing));
+        return;
+      }
+
       const nowIso = new Date().toISOString();
-      const base: EMIItem = configTarget ?? {
+      const newEmi: EMIItem = {
         id: generateId('emi'),
         userId: user?.id ?? DEFAULT_USER_ID,
-        name: nameInput.trim(),
-        categoryId: categoryInput,
-        monthlyInstallmentPaise: monthlyPaise,
-        totalInstallments: parsedTenure,
-        totalLoanPaise: parsedTotalLoan,
-        startDate: startDateInput,
-        dueDay,
+        name: cleanName,
+        emiCategory: emiCategoryInput,
+        categoryId: defaultLedgerCategoryId,
+        monthlyInstallmentPaise: amountPaise,
+        totalInstallments: null,
+        totalLoanPaise: null,
+        startDate: todayIST,
+        dueDay: 5,
         status: 'active',
         payments: [],
         createdAt: nowIso,
         updatedAt: nowIso,
       };
 
-      const nextPaidCount = base.payments.length;
-      const isCompleted =
-        parsedTenure !== null && parsedTenure > 0 && nextPaidCount >= parsedTenure;
-
-      await upsertEMI({
-        ...base,
-        name: nameInput.trim(),
-        categoryId: categoryInput,
-        monthlyInstallmentPaise: monthlyPaise,
-        totalInstallments:
-          parsedTenure && parsedTenure > 0 ? parsedTenure : null,
-        totalLoanPaise:
-          parsedTotalLoan && parsedTotalLoan > 0 ? parsedTotalLoan : null,
-        startDate: startDateInput,
-        dueDay,
-        status: isCompleted ? 'completed' : 'active',
+      const savedEmi = await upsertEMI(newEmi);
+      await payEMIInstallment({
+        emi: savedEmi,
+        installmentKey,
+        paidDate: todayIST,
+        amountPaise,
       });
       closeForm();
+    } catch (err) {
+      showToast({
+        variant: 'error',
+        title: 'Already paid',
+        description:
+          err instanceof Error
+            ? err.message
+            : 'Installment already recorded for this month.',
+      });
     } finally {
       setIsSaving(false);
     }
   };
 
-  const handleMarkPaid = async (emi: EMIItem, installmentKey: string) => {
-    try {
-      await payEMIInstallment({
-        emi,
-        installmentKey,
-        paidDate: getTodayIST(),
-      });
-    } catch (err) {
-      showToast({
-        variant: 'error',
-        title: 'Duplicate payment prevented',
-        description: err instanceof Error ? err.message : 'Already paid.',
-      });
-    }
-  };
-
-  const monthKey = toMonthKey(selectedMonthYear.year, selectedMonthYear.month);
-  const totalMonthlyCommitment = emis
-    .filter((e) => e.status === 'active')
-    .reduce((sum, e) => sum + e.monthlyInstallmentPaise, 0);
-  const paidThisMonthCount = emis.filter((e) =>
-    e.payments.some((p) => p.installmentKey === monthKey),
-  ).length;
-  const lifetimePaid = emis.reduce(
-    (sum, e) => sum + e.payments.reduce((s, p) => s + p.amountPaise, 0),
-    0,
-  );
-
   const modalOpen = Boolean(configTarget) || createOpen;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <MobileHeader title="EMI Management" subtitle={monthKey} showBack />
+      <MobileHeader
+        title="EMIs"
+        subtitle="EMI Payments"
+        showBack
+        showMonthSelector={false}
+      />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -207,126 +278,365 @@ export default function EMIScreen() {
           />
         }
         contentContainerStyle={{
-          padding: 16,
-          paddingBottom: 40,
-          gap: 16,
+          paddingTop: 18,
+          paddingBottom: 48,
+          gap: 18,
         }}
       >
-        <Button
-          onPress={openCreate}
-          leftIcon={<Plus size={16} color={colors.primaryForeground} />}
-          fullWidth
+        {/* Hero Card */}
+        <Animated.View
+          entering={FadeInDown.duration(220)}
+          style={{
+            marginHorizontal: 20,
+            borderRadius: 28,
+            backgroundColor: isDark ? colors.card : '#000000',
+            borderWidth: isDark ? 1 : 0,
+            borderColor: colors.border,
+            padding: 24,
+            gap: 16,
+            shadowColor: '#000',
+            shadowOpacity: isDark ? 0.35 : 0.14,
+            shadowRadius: 18,
+            shadowOffset: { width: 0, height: 8 },
+            elevation: 5,
+          }}
         >
-          Add EMI Schedule
-        </Button>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: FONTS.semibold,
+                fontSize: 11,
+                textTransform: 'uppercase',
+                letterSpacing: 1,
+                color: 'rgba(255,255,255,0.65)',
+              }}
+            >
+              {selectedFilter === 'All'
+                ? 'Total EMI Paid'
+                : `${selectedFilter} EMI Paid`}
+            </Text>
+            <TouchableOpacity
+              activeOpacity={0.82}
+              onPress={openCreate}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 6,
+                borderRadius: 9999,
+                backgroundColor: '#FFFFFF',
+                paddingHorizontal: 15,
+                paddingVertical: 9,
+              }}
+            >
+              <Plus size={14} color="#000000" strokeWidth={2.5} />
+              <Text
+                style={{
+                  fontFamily: FONTS.bold,
+                  fontSize: 12,
+                  color: '#000000',
+                }}
+              >
+                Add EMI
+              </Text>
+            </TouchableOpacity>
+          </View>
 
-        <View style={{ flexDirection: 'row', gap: 12 }}>
-          <StatCard
-            label="Active EMIs"
-            value={formatINR(totalMonthlyCommitment, { hideValue: hideBalances })}
-            icon={<CalendarClock size={16} color={colors.text} />}
-            subtitle={`${emis.filter((e) => e.status === 'active').length} active`}
-            style={{ flex: 1 }}
-          />
-          <StatCard
-            label={`Status (${monthKey})`}
-            value={`${paidThisMonthCount} / ${emis.length}`}
-            icon={<ShieldCheck size={16} color={colors.text} />}
-            subtitle="Duplicate-safe"
-            style={{ flex: 1 }}
-          />
-        </View>
+          <Text
+            style={{
+              fontFamily: FONTS.extrabold,
+              fontSize: 38,
+              lineHeight: 44,
+              letterSpacing: -0.8,
+              color: '#FFFFFF',
+              fontVariant: ['tabular-nums'],
+            }}
+          >
+            {formatINR(activeFilterStats.totalPaid, {
+              hideValue: hideBalances,
+            })}
+          </Text>
 
-        <StatCard
-          label="Lifetime EMI Paid"
-          value={formatINR(lifetimePaid, { hideValue: hideBalances })}
-          icon={<Check size={16} color={colors.text} />}
-          subtitle="Across all recorded installments"
-        />
+          <View
+            style={{
+              borderTopWidth: 1,
+              borderTopColor: 'rgba(255,255,255,0.14)',
+              paddingTop: 14,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: FONTS.medium,
+                fontSize: 12,
+                color: 'rgba(255,255,255,0.75)',
+                fontVariant: ['tabular-nums'],
+              }}
+            >
+              {formatINR(activeFilterStats.monthlyTotal, {
+                hideValue: hideBalances,
+              })}
+              /mo active
+            </Text>
+            <View
+              style={{
+                borderRadius: 9999,
+                backgroundColor: 'rgba(255,255,255,0.12)',
+                paddingHorizontal: 10,
+                paddingVertical: 4,
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: FONTS.semibold,
+                  fontSize: 11,
+                  color: '#FFFFFF',
+                  fontVariant: ['tabular-nums'],
+                }}
+              >
+                {activeFilterStats.totalPaymentsCount}{' '}
+                {activeFilterStats.totalPaymentsCount === 1
+                  ? 'payment'
+                  : 'payments'}
+              </Text>
+            </View>
+          </View>
+        </Animated.View>
 
-        {emis.length === 0 ? (
-          <EmptyState
-            title="No EMI schedules configured"
-            description="Add an EMI schedule to track installments and record monthly payments cleanly."
-            action={<Button onPress={openCreate}>Add EMI</Button>}
-          />
-        ) : (
-          <View style={{ gap: 14 }}>
-            {emis.map((emi) => (
+        {/* Category Filter Pills */}
+        {emis.length > 0 && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{
+              paddingHorizontal: 20,
+              paddingVertical: 2,
+              gap: 10,
+            }}
+          >
+            {filterChips.map((chip) => {
+              const active = selectedFilter === chip;
+              const stats = categoryTotals.get(chip);
+              const iconName =
+                chip !== 'All' ? PRESET_ICON_LOOKUP[chip] : undefined;
+              return (
+                <TouchableOpacity
+                  key={chip}
+                  activeOpacity={0.78}
+                  onPress={() => {
+                    void hapticSelection();
+                    setSelectedFilter(chip);
+                  }}
+                  style={{
+                    minHeight: 40,
+                    paddingHorizontal: 16,
+                    borderRadius: 9999,
+                    borderWidth: 1,
+                    borderColor: active ? colors.primary : colors.border,
+                    backgroundColor: active ? colors.primary : colors.card,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 7,
+                  }}
+                >
+                  {iconName && (
+                    <CategoryIcon
+                      icon={iconName}
+                      size={13}
+                      color={active ? colors.primaryForeground : colors.text}
+                    />
+                  )}
+                  <Text
+                    style={{
+                      fontFamily: active ? FONTS.bold : FONTS.semibold,
+                      fontSize: 12,
+                      color: active ? colors.primaryForeground : colors.text,
+                      fontVariant: ['tabular-nums'],
+                    }}
+                  >
+                    {chip}
+                    {chip !== 'All' && stats
+                      ? ` • ${formatINR(stats.paidPaise, {
+                          compact: true,
+                          hideValue: hideBalances,
+                        })}`
+                      : ''}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        )}
+
+        {/* EMI List */}
+        <Animated.View
+          layout={LinearTransition.springify().damping(18)}
+          style={{ paddingHorizontal: 20, gap: 14 }}
+        >
+          {filteredEmis.length === 0 ? (
+            <EmptyState
+              title="No EMIs yet"
+              description="Add an EMI (like AC, Laptop, or Phone) to record your payment and track total paid per item."
+              action={<Button onPress={openCreate}>Add EMI</Button>}
+            />
+          ) : (
+            filteredEmis.map((emi, idx) => (
               <EMICard
                 key={emi.id}
                 emi={emi}
-                year={selectedMonthYear.year}
-                month={selectedMonthYear.month}
+                index={idx}
                 hideBalances={hideBalances}
-                onMarkPaid={handleMarkPaid}
                 onConfigure={openConfigure}
+                onDelete={(item) => setDeleteTarget(item)}
               />
-            ))}
-          </View>
-        )}
+            ))
+          )}
+        </Animated.View>
       </ScrollView>
 
+      {/* Minimal Add / Edit EMI BottomSheet */}
       <BottomSheet
         open={modalOpen}
         onClose={closeForm}
-        title={configTarget ? `Configure ${configTarget.name}` : 'Add New EMI'}
-        description="Loan tenure and total loan amount are optional."
+        title={configTarget ? `Edit ${configTarget.name}` : 'Add EMI'}
+        description={
+          configTarget
+            ? 'Update EMI name, category, or monthly amount.'
+            : 'Saved immediately as paid and added to Total EMI Paid.'
+        }
       >
-        <View style={{ gap: 14 }}>
+        <View style={{ gap: 18, paddingBottom: 6 }}>
+          <View style={{ gap: 10 }}>
+            <Text
+              style={{
+                fontFamily: FONTS.semibold,
+                fontSize: 11,
+                letterSpacing: 0.8,
+                textTransform: 'uppercase',
+                color: colors.textSecondary,
+              }}
+            >
+              Category
+            </Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {EMI_PRESET_CATEGORIES.map((preset) => {
+                const selected = emiCategoryInput === preset.key;
+                return (
+                  <TouchableOpacity
+                    key={preset.key}
+                    activeOpacity={0.75}
+                    onPress={() => {
+                      void hapticSelection();
+                      setEmiCategoryInput(preset.key);
+                      if (!configTarget) {
+                        const isPresetName =
+                          !nameInput.trim() ||
+                          EMI_PRESET_CATEGORIES.some(
+                            (p) => p.label === nameInput.trim(),
+                          );
+                        if (isPresetName) {
+                          setNameInput(
+                            preset.key === 'Other' ? '' : preset.label,
+                          );
+                        }
+                      }
+                    }}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 6,
+                      minHeight: 40,
+                      paddingHorizontal: 14,
+                      borderRadius: 9999,
+                      borderWidth: 1,
+                      borderColor: selected ? colors.primary : colors.border,
+                      backgroundColor: selected ? colors.primary : colors.card,
+                    }}
+                  >
+                    <CategoryIcon
+                      icon={preset.icon}
+                      size={14}
+                      color={selected ? colors.primaryForeground : colors.text}
+                    />
+                    <Text
+                      style={{
+                        fontFamily: selected ? FONTS.bold : FONTS.medium,
+                        fontSize: 12,
+                        color: selected
+                          ? colors.primaryForeground
+                          : colors.text,
+                      }}
+                    >
+                      {preset.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+
           <Input
             label="EMI Name"
-            placeholder="e.g. AC EMI"
+            placeholder="e.g. AC, MacBook Pro, iPhone"
             value={nameInput}
             onChangeText={setNameInput}
           />
+
           <CurrencyInput
-            label="Monthly Installment"
+            label="Amount"
+            size="hero"
+            autoFocus={!configTarget}
             value={monthlyInput}
             onChange={setMonthlyInput}
           />
-          <Select
-            label="Expense Category"
-            value={categoryInput}
-            onChange={setCategoryInput}
-            options={expenseCategories.map((c) => ({
-              value: c.id,
-              label: c.name,
-            }))}
-          />
-          <Input
-            label="Total Tenure (Months, Optional)"
-            keyboardType="number-pad"
-            placeholder="Leave blank if unknown"
-            value={tenureInput}
-            onChangeText={setTenureInput}
-          />
-          <CurrencyInput
-            label="Total Loan Amount (Optional)"
-            placeholder="Leave blank if unknown"
-            value={totalLoanInput}
-            onChange={setTotalLoanInput}
-          />
-          <DatePicker
-            label="Start Date"
-            value={startDateInput}
-            onChange={setStartDateInput}
-          />
-          <Input
-            label="Monthly Due Day (1–28)"
-            keyboardType="number-pad"
-            value={dueDayInput}
-            onChangeText={setDueDayInput}
-          />
 
-          <View style={{ gap: 10, paddingTop: 6 }}>
+          {!configTarget && (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                borderRadius: 18,
+                borderWidth: 1,
+                borderColor: colors.border,
+                backgroundColor: colors.surface,
+                paddingHorizontal: 16,
+                paddingVertical: 12,
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: FONTS.semibold,
+                  fontSize: 13,
+                  color: colors.text,
+                }}
+              >
+                Month
+              </Text>
+              <MonthSelector
+                value={createMonthYear}
+                onChange={setCreateMonthYear}
+                compact={false}
+              />
+            </View>
+          )}
+
+          <View style={{ gap: 10, paddingTop: 4 }}>
             <Button
+              size="lg"
               onPress={() => void handleSaveEMI()}
               isLoading={isSaving}
               leftIcon={<Check size={16} color={colors.primaryForeground} />}
               fullWidth
             >
-              Save EMI Settings
+              {configTarget ? 'Save Changes' : 'Save EMI'}
             </Button>
             {configTarget && (
               <Button
@@ -339,12 +649,9 @@ export default function EMIScreen() {
                 leftIcon={<Trash2 size={15} color={colors.text} />}
                 fullWidth
               >
-                Delete EMI Schedule
+                Delete EMI
               </Button>
             )}
-            <Button variant="outline" onPress={closeForm} fullWidth>
-              Cancel
-            </Button>
           </View>
         </View>
       </BottomSheet>

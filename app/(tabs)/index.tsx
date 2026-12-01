@@ -19,7 +19,7 @@ import {
   EyeOff,
   HeartHandshake,
   Search,
-  Wallet,
+  // Wallet,
 } from 'lucide-react-native';
 import { MonthSelector } from '@/components/finance/MonthSelector';
 import { TransactionCard } from '@/components/finance/TransactionCard';
@@ -566,7 +566,7 @@ export default function DashboardScreen() {
                       hideValue: hideBalances,
                     })}
                   </Text>
-                  <Text
+                  {/* <Text
                     numberOfLines={1}
                     style={{
                       fontFamily: FONTS.medium,
@@ -576,7 +576,7 @@ export default function DashboardScreen() {
                     }}
                   >
                     {summary.personalBudgetUtilizationPct}% budget used
-                  </Text>
+                  </Text> */}
                 </View>
               </TouchableOpacity>
             </View>
@@ -632,7 +632,7 @@ export default function DashboardScreen() {
                 </Text>
               </TouchableOpacity>
 
-              <TouchableOpacity
+              {/* <TouchableOpacity
                 activeOpacity={0.8}
                 onPress={() => {
                   void hapticLight();
@@ -680,7 +680,7 @@ export default function DashboardScreen() {
                       })}/d`
                     : 'Month done'}
                 </Text>
-              </TouchableOpacity>
+              </TouchableOpacity> */}
             </View>
 
             {/* Recent Transactions Section (Reference-inspired Elevated Container) */}

@@ -35,7 +35,15 @@ export function TransactionCard({
 
   const isIncome = transaction.type === 'income';
   const isParentSupport = transaction.categoryId === 'parent_support';
-  const isFixedExpense = !isIncome && category?.expenseGroup === 'fixed';
+  const isFixedExpense =
+    !isIncome && (Boolean(transaction.emiId) || category?.expenseGroup === 'fixed');
+  const displayCategoryName =
+    category?.name ??
+    (transaction.emiId
+      ? 'EMI Payment'
+      : transaction.categoryId === 'ac_emi'
+        ? 'AC EMI'
+        : transaction.categoryId);
 
   const cardContent = (
     <TouchableOpacity
@@ -90,7 +98,7 @@ export function TransactionCard({
                 color: colors.text,
               }}
             >
-              {category?.name ?? transaction.categoryId}
+              {displayCategoryName}
             </Text>
             {isParentSupport && <Badge variant="outline">Parent Support</Badge>}
             {isFixedExpense && <Badge variant="default">Fixed</Badge>}
