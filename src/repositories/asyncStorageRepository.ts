@@ -320,6 +320,8 @@ class AsyncStorageTransactionRepository implements ITransactionRepository {
       categoryId: input.categoryId,
       date: input.date,
       note: input.note?.trim() || undefined,
+      paymentMethod: input.paymentMethod,
+      isInternalTransfer: input.isInternalTransfer,
       emiId: input.emiId,
       emiInstallmentKey: input.emiInstallmentKey,
       createdAt: now,

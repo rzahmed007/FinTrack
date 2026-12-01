@@ -12,6 +12,7 @@ import { FONTS } from '@/lib/theme';
 import type { Category, Transaction } from '@/types/finance';
 import { formatINR } from '@/utils/currency';
 import { formatDateDisplay } from '@/utils/date';
+import { PAYMENT_METHOD_LABELS } from '@/utils/reports';
 
 export interface TransactionCardProps {
   transaction: Transaction;
@@ -115,6 +116,9 @@ export function TransactionCard({
             }}
           >
             {showDate ? `${formatDateDisplay(transaction.date, 'short')} • ` : ''}
+            {transaction.paymentMethod
+              ? `${PAYMENT_METHOD_LABELS[transaction.paymentMethod]} • `
+              : ''}
             {transaction.note || (isIncome ? 'Income entry' : 'Expense entry')}
           </Text>
         </View>

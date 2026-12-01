@@ -3,6 +3,7 @@ import type {
   BudgetConfig,
   Category,
   EMIItem,
+  PaymentMethod,
   SavingsGoal,
   SavingsTransfer,
   Transaction,
@@ -28,6 +29,8 @@ export interface CreateTransactionInput {
   categoryId: Transaction['categoryId'];
   date: string;
   note?: string;
+  paymentMethod?: PaymentMethod;
+  isInternalTransfer?: boolean;
   emiId?: string;
   emiInstallmentKey?: string;
 }

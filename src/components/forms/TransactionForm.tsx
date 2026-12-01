@@ -1,5 +1,11 @@
 import { useEffect } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -14,9 +20,15 @@ import { useFinance } from '@/contexts/FinanceContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { hapticSelection } from '@/lib/haptics';
 import { FONTS } from '@/lib/theme';
-import type { CategoryId, Transaction, TransactionType } from '@/types/finance';
+import type {
+  CategoryId,
+  PaymentMethod,
+  Transaction,
+  TransactionType,
+} from '@/types/finance';
 import { formatRupeeInputValue, rupeesToPaise } from '@/utils/currency';
 import { getTodayIST } from '@/utils/date';
+import { PAYMENT_METHOD_OPTIONS } from '@/utils/reports';
 
 const transactionSchema = z.object({
   type: z.enum(['income', 'expense']),
@@ -27,6 +39,9 @@ const transactionSchema = z.object({
       message: 'Amount must be greater than ₹0',
     }),
   categoryId: z.string().min(1, 'Select a category'),
+  paymentMethod: z
+    .enum(['upi', 'cash', 'debit_card', 'credit_card', 'bank_transfer'])
+    .optional(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a valid date'),
   note: z.string().max(160, 'Note must be 160 characters or less').optional(),
 });
@@ -85,6 +100,7 @@ export function TransactionForm({
         ? formatRupeeInputValue(editingTransaction.amountPaise)
         : '',
       categoryId: getDefaultCategory(defaultType),
+      paymentMethod: editingTransaction?.paymentMethod ?? 'upi',
       date: editingTransaction?.date ?? getTodayIST(),
       note: editingTransaction?.note ?? '',
     },
@@ -92,6 +108,7 @@ export function TransactionForm({
 
   const activeType = watch('type');
   const activeCategory = watch('categoryId');
+  const activePaymentMethod = watch('paymentMethod');
 
   const filteredCategories = categories.filter((c) => c.type === activeType);
 
@@ -109,6 +126,7 @@ export function TransactionForm({
         type: values.type,
         amountPaise,
         categoryId: values.categoryId,
+        paymentMethod: values.paymentMethod,
         date: values.date,
         note: values.note,
       });
@@ -117,6 +135,7 @@ export function TransactionForm({
         type: values.type,
         amountPaise,
         categoryId: values.categoryId,
+        paymentMethod: values.paymentMethod,
         date: values.date,
         note: values.note,
       });
@@ -314,6 +333,61 @@ export function TransactionForm({
           />
         )}
       />
+
+      {/* Payment Method */}
+      <View style={{ gap: 8 }}>
+        <Text
+          style={{
+            fontFamily: FONTS.semibold,
+            fontSize: 11,
+            letterSpacing: 0.8,
+            textTransform: 'uppercase',
+            color: colors.textSecondary,
+          }}
+        >
+          Payment Method
+        </Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ gap: 8 }}
+        >
+          {PAYMENT_METHOD_OPTIONS.map((opt) => {
+            const selected = activePaymentMethod === opt.value;
+            return (
+              <TouchableOpacity
+                key={opt.value}
+                activeOpacity={0.8}
+                onPress={() => {
+                  void hapticSelection();
+                  setValue('paymentMethod', opt.value as PaymentMethod);
+                }}
+                style={{
+                  minHeight: 36,
+                  paddingHorizontal: 13,
+                  borderRadius: 9999,
+                  borderWidth: 1,
+                  borderColor: selected ? colors.primary : colors.border,
+                  backgroundColor: selected ? colors.primary : colors.card,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Text
+                  style={{
+                    fontFamily: selected ? FONTS.bold : FONTS.medium,
+                    fontSize: 12,
+                    color: selected ? colors.primaryForeground : colors.text,
+                  }}
+                >
+                  {opt.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </View>
 
       <Controller
         control={control}

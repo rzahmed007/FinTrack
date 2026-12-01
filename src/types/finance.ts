@@ -2,6 +2,13 @@ export type TransactionType = 'income' | 'expense';
 
 export type ExpenseGroup = 'fixed' | 'variable';
 
+export type PaymentMethod =
+  | 'upi'
+  | 'cash'
+  | 'debit_card'
+  | 'credit_card'
+  | 'bank_transfer';
+
 export type DefaultIncomeCategoryId =
   | 'salary'
   | 'parent_support'
@@ -49,6 +56,10 @@ export interface Transaction {
   /** Date string YYYY-MM-DD in Asia/Kolkata */
   date: string;
   note?: string;
+  /** Optional payment channel */
+  paymentMethod?: PaymentMethod;
+  /** True for internal account transfers excluded from income/expense totals */
+  isInternalTransfer?: boolean;
   /** Optional link to an EMI installment payment to enforce idempotency */
   emiId?: string;
   emiInstallmentKey?: string;

@@ -19,6 +19,7 @@ import type {
   BudgetConfig,
   Category,
   EMIItem,
+  PaymentMethod,
   SavingsGoal,
   SavingsTransfer,
   Transaction,
@@ -128,6 +129,11 @@ class SupabaseTransactionRepository implements ITransactionRepository {
       categoryId: row.category_id,
       date: row.date,
       note: row.note ?? undefined,
+      paymentMethod:
+        (row as { payment_method?: PaymentMethod }).payment_method ?? undefined,
+      isInternalTransfer:
+        (row as { is_internal_transfer?: boolean }).is_internal_transfer ??
+        undefined,
       emiId: row.emi_id ?? undefined,
       emiInstallmentKey: row.emi_installment_key ?? undefined,
       createdAt: row.created_at,

@@ -57,6 +57,7 @@ function AppNavigator() {
         <Stack.Screen name="emi" />
         <Stack.Screen name="savings" />
         <Stack.Screen name="reports" />
+        <Stack.Screen name="report-detail" />
         <Stack.Screen name="categories" />
         <Stack.Screen name="settings" />
       </Stack>
