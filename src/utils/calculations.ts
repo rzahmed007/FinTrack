@@ -283,19 +283,17 @@ export function calculateMonthlySummary(params: {
   };
 }
 
-/**
- * Expense breakdown by category for a list of transactions (typically filtered to a period).
- */
-export function calculateExpenseBreakdown(
+function calculateBreakdownByType(
   transactions: Transaction[],
   categories: Category[],
+  type: 'income' | 'expense',
 ): CategoryBreakdownItem[] {
   const categoryMap = buildCategoryMap(categories);
   const totals = new Map<CategoryId, { totalPaise: number; count: number }>();
   let grandTotal = 0;
 
   for (const tx of transactions) {
-    if (tx.type !== 'expense') continue;
+    if (tx.type !== type) continue;
     grandTotal += tx.amountPaise;
     const prev = totals.get(tx.categoryId) ?? { totalPaise: 0, count: 0 };
     totals.set(tx.categoryId, {
@@ -310,9 +308,10 @@ export function calculateExpenseBreakdown(
     result.push({
       categoryId,
       categoryName: cat?.name ?? categoryId,
-      expenseGroup: isFixedExpenseCategory(categoryId, categoryMap)
-        ? 'fixed'
-        : 'variable',
+      expenseGroup:
+        type === 'expense' && isFixedExpenseCategory(categoryId, categoryMap)
+          ? 'fixed'
+          : 'variable',
       totalPaise: stats.totalPaise,
       percentage:
         grandTotal > 0
@@ -323,6 +322,26 @@ export function calculateExpenseBreakdown(
   }
 
   return result.sort((a, b) => b.totalPaise - a.totalPaise);
+}
+
+/**
+ * Expense breakdown by category for a list of transactions (typically filtered to a period).
+ */
+export function calculateExpenseBreakdown(
+  transactions: Transaction[],
+  categories: Category[],
+): CategoryBreakdownItem[] {
+  return calculateBreakdownByType(transactions, categories, 'expense');
+}
+
+/**
+ * Income breakdown by source/category (Salary, Parents, Relatives, Friends, etc.).
+ */
+export function calculateIncomeBreakdown(
+  transactions: Transaction[],
+  categories: Category[],
+): CategoryBreakdownItem[] {
+  return calculateBreakdownByType(transactions, categories, 'income');
 }
 
 /**

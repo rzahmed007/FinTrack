@@ -7,6 +7,7 @@ import {
 import type { EMIItem, SavingsGoal, SavingsTransfer, Transaction } from '@/types/finance';
 import {
   calculateCategoryBudgetStatuses,
+  calculateIncomeBreakdown,
   calculateMonthlySummary,
   calculateOpeningBalancePaise,
   calculateSavingsSummary,
@@ -282,5 +283,39 @@ describe('Financial calculation engine', () => {
     expect(yearly.totalExpensesPaise).toBe(100000);
     expect(yearly.totalParentSupportPaise).toBe(200000);
     expect(yearly.netCashFlowPaise).toBe(1600000);
+  });
+
+  it('aggregates income sources (salary, parents, relatives, etc.) with percentages', () => {
+    const txs: Transaction[] = [
+      makeTx({ id: 'i1', type: 'income', categoryId: 'salary', amountPaise: 1500000 }),
+      makeTx({ id: 'i2', type: 'income', categoryId: 'parent_support', amountPaise: 300000 }),
+      makeTx({ id: 'i3', type: 'income', categoryId: 'relatives', amountPaise: 100000 }),
+      makeTx({ id: 'i4', type: 'income', categoryId: 'relatives', amountPaise: 100000 }),
+      makeTx({ id: 'e1', type: 'expense', categoryId: 'food', amountPaise: 50000 }),
+    ];
+
+    const breakdown = calculateIncomeBreakdown(txs, DEFAULT_CATEGORIES);
+    expect(breakdown).toHaveLength(3);
+    expect(breakdown[0]).toMatchObject({
+      categoryId: 'salary',
+      categoryName: 'Salary',
+      totalPaise: 1500000,
+      percentage: 75,
+      transactionCount: 1,
+    });
+    expect(breakdown[1]).toMatchObject({
+      categoryId: 'parent_support',
+      categoryName: 'Extra from Parents',
+      totalPaise: 300000,
+      percentage: 15,
+      transactionCount: 1,
+    });
+    expect(breakdown[2]).toMatchObject({
+      categoryId: 'relatives',
+      categoryName: 'Relatives',
+      totalPaise: 200000,
+      percentage: 10,
+      transactionCount: 2,
+    });
   });
 });

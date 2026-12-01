@@ -122,7 +122,7 @@ export default function DashboardScreen() {
       label: 'Reports',
       icon: BarChart3,
       filled: false,
-      onPress: () => router.push('/reports'),
+      onPress: () => router.push('/(tabs)/reports'),
     },
   ];
 

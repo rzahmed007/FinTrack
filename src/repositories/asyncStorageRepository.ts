@@ -38,6 +38,7 @@ export interface StoredFinanceState {
   emis: EMIItem[];
   savingsGoals: SavingsGoal[];
   savingsTransfers: SavingsTransfer[];
+  migratedIncomeSourcesV1?: boolean;
 }
 
 export interface FinanceBackupEnvelope {
@@ -84,6 +85,7 @@ function createEmptyState(email = ''): StoredFinanceState {
     emis: [],
     savingsGoals: [],
     savingsTransfers: [],
+    migratedIncomeSourcesV1: true,
   };
 }
 
@@ -103,6 +105,7 @@ async function readState(): Promise<StoredFinanceState> {
         const hasEmiTx = parsed.transactions.some(
           (tx) => tx.categoryId === 'ac_emi',
         );
+        let migrated = false;
         if (
           !hasEmiTx &&
           Array.isArray(parsed.categories) &&
@@ -111,6 +114,26 @@ async function readState(): Promise<StoredFinanceState> {
           parsed.categories = parsed.categories.filter(
             (c) => !(c.id === 'ac_emi' && c.isDefault),
           );
+          migrated = true;
+        }
+        if (
+          !parsed.migratedIncomeSourcesV1 &&
+          Array.isArray(parsed.categories)
+        ) {
+          const existingIds = new Set(parsed.categories.map((c) => c.id));
+          const missingIncomeDefaults = DEFAULT_CATEGORIES.filter(
+            (c) => c.type === 'income' && !existingIds.has(c.id),
+          );
+          if (missingIncomeDefaults.length > 0) {
+            parsed.categories = [
+              ...parsed.categories,
+              ...missingIncomeDefaults,
+            ];
+          }
+          parsed.migratedIncomeSourcesV1 = true;
+          migrated = true;
+        }
+        if (migrated) {
           await writeState(parsed);
         }
         inMemoryStateCache = parsed;

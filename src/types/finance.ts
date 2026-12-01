@@ -5,7 +5,10 @@ export type ExpenseGroup = 'fixed' | 'variable';
 export type DefaultIncomeCategoryId =
   | 'salary'
   | 'parent_support'
+  | 'relatives'
+  | 'friends'
   | 'freelance'
+  | 'bonus'
   | 'other_income';
 
 export type DefaultExpenseCategoryId =

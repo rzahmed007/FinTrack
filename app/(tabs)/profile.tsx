@@ -56,7 +56,7 @@ const MODULE_LINKS = [
   {
     title: 'Reports',
     subtitle: 'Daily, weekly, monthly, yearly & CSV export',
-    route: '/reports',
+    route: '/(tabs)/reports',
     icon: BarChart3,
   },
   {

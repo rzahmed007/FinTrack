@@ -1,7 +1,7 @@
 import { TouchableOpacity, View } from 'react-native';
 import { Tabs } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Home, ListOrdered, Plus, User /*, Wallet */ } from 'lucide-react-native';
+import { BarChart3, Home, ListOrdered, Plus, User /*, Wallet */ } from 'lucide-react-native';
 import { useFinance } from '@/contexts/FinanceContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { hapticLight, hapticSelection } from '@/lib/haptics';
@@ -121,6 +121,21 @@ export default function TabsLayout() {
         //     void hapticSelection();
         //   },
         // }}
+      />
+
+      <Tabs.Screen
+        name="reports"
+        options={{
+          title: 'Reports',
+          tabBarIcon: ({ color, size }) => (
+            <BarChart3 size={size - 2} color={color} />
+          ),
+        }}
+        listeners={{
+          tabPress: () => {
+            void hapticSelection();
+          },
+        }}
       />
 
       <Tabs.Screen

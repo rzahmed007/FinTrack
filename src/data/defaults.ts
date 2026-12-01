@@ -21,12 +21,36 @@ export const DEFAULT_CATEGORIES: Category[] = [
     sortOrder: 2,
   },
   {
+    id: 'relatives',
+    name: 'Relatives',
+    type: 'income',
+    icon: 'Users',
+    isDefault: true,
+    sortOrder: 3,
+  },
+  {
+    id: 'friends',
+    name: 'Friends',
+    type: 'income',
+    icon: 'UserCheck',
+    isDefault: true,
+    sortOrder: 4,
+  },
+  {
     id: 'freelance',
     name: 'Freelance Income',
     type: 'income',
     icon: 'Laptop',
     isDefault: true,
-    sortOrder: 3,
+    sortOrder: 5,
+  },
+  {
+    id: 'bonus',
+    name: 'Bonus / Gift',
+    type: 'income',
+    icon: 'Gift',
+    isDefault: true,
+    sortOrder: 6,
   },
   {
     id: 'other_income',
@@ -34,7 +58,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     type: 'income',
     icon: 'PlusCircle',
     isDefault: true,
-    sortOrder: 4,
+    sortOrder: 7,
   },
 
   // Fixed Expense categories
