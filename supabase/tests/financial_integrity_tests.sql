@@ -1,10 +1,19 @@
 -- ============================================================================
 -- financial_integrity_tests.sql
--- FinTrack EMI Atomicity, Numbering, Reporting Math & Legacy Migration Tests
--- Executed cleanly inside BEGIN; ... ROLLBACK;
+-- FinTrack EMI Monotonic Numbering, Principal vs Scheduled, Reporting & Migration Suite
+-- Execution: Non-destructive (BEGIN ... SET CONSTRAINTS ALL IMMEDIATE ... ROLLBACK)
 -- ============================================================================
 
 BEGIN;
+
+DO $$
+BEGIN
+  IF current_setting('plpgsql.check_asserts', true) IS DISTINCT FROM 'on' THEN
+    PERFORM set_config('plpgsql.check_asserts', 'on', true);
+  END IF;
+  ASSERT current_setting('plpgsql.check_asserts') = 'on';
+END
+$$;
 
 DO $$
 DECLARE
@@ -12,17 +21,27 @@ DECLARE
   v_food_cat UUID;
   v_salary_cat UUID;
   v_parents_cat UUID;
-  v_emi_res JSONB;
-  v_plan_id UUID;
+  v_upi_id UUID;
+  v_res1 JSONB;
+  v_res2 JSONB;
+  v_res3 JSONB;
+  v_res4 JSONB;
+  v_res5 JSONB;
+  v_plan_zero_int UUID;
+  v_plan_int_bearing UUID;
   v_inst1_id UUID;
-  v_inst2_res JSONB;
-  v_inst3_res JSONB;
+  v_inst2_id UUID;
+  v_inst3_id UUID;
   v_dash JSONB;
   v_report JSONB;
+  v_empty_report JSONB;
+  v_zero_inc_report JSONB;
+  v_pm_report JSONB;
+  v_legacy_payload JSONB;
   v_import_1 JSONB;
   v_import_2 JSONB;
-  v_failed BOOLEAN;
-  v_legacy_payload JSONB;
+  v_caught BOOLEAN;
+  v_pre_cloud_tx_id UUID;
 BEGIN
   INSERT INTO auth.users (id, email, raw_user_meta_data, aud, role)
   VALUES (v_user, 'finance@test.local', '{"display_name":"Finance Tester"}'::jsonb, 'authenticated', 'authenticated')
@@ -35,105 +54,235 @@ BEGIN
   PERFORM set_config('role', 'authenticated', true);
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_user::text, 'role', 'authenticated')::text, true);
 
-  -- Set opening balance = Rs. 10,000.00 (1,000,000 paise)
+  -- Initial opening balance = Rs. 10,000.00 (1,000,000 paise)
   UPDATE public.profiles SET initial_opening_balance_paise = 1000000 WHERE id = v_user;
 
-  -- Record salary income Rs. 15,000.00 + normal expense Rs. 500.00 + internal transfer Rs. 3,000.00
-  INSERT INTO public.transactions (user_id, category_id, type, amount_paise, transaction_date, payment_method)
+  -- Prior month (Nov 2026): Income +5,000, Expense -1,000 -> Nov Closing / Dec Opening = 1,400,000 paise
+  INSERT INTO public.transactions (user_id, category_id, type, amount_paise, transaction_date, payment_method, status)
   VALUES
-    (v_user, v_salary_cat, 'income', 1500000, '2026-12-01', 'bank_transfer'),
-    (v_user, v_food_cat, 'expense', 50000, '2026-12-02', 'upi');
+    (v_user, v_salary_cat, 'income', 500000, '2026-11-01', 'bank_transfer', 'completed'),
+    (v_user, v_food_cat, 'expense', 100000, '2026-11-10', 'cash', 'completed');
 
-  INSERT INTO public.transactions (user_id, category_id, type, amount_paise, transaction_date, is_internal_transfer)
-  VALUES (v_user, v_food_cat, 'expense', 300000, '2026-12-02', true);
+  -- Dec 2026: Salary +15,000, Food -500 (UPI), Pending expense 9,000 (excluded), Internal transfer 3,000 (excluded)
+  INSERT INTO public.transactions (user_id, category_id, type, amount_paise, transaction_date, payment_method, status, is_internal_transfer)
+  VALUES
+    (v_user, v_salary_cat, 'income', 1500000, '2026-12-01', 'bank_transfer', 'completed', false),
+    (v_user, v_food_cat, 'expense', 50000, '2026-12-02', 'upi', 'completed', false),
+    (v_user, v_food_cat, 'expense', 900000, '2026-12-03', 'credit_card', 'pending', false),
+    (v_user, v_food_cat, 'expense', 300000, '2026-12-04', 'bank_transfer', 'completed', true);
 
-  -- TEST 1: Atomic EMI creation + first payment (2-installment loan: principal 4,500, total scheduled 4,800)
-  v_emi_res := public.create_emi_and_record_first_payment(
-    'AC Loan', 'AC', v_parents_cat, 240000, '2026-11', '2026-11-05',
-    2, 450000, NULL, 5, 'Nov installment', 'upi', 'idem-create-ac-1'
+  -- --------------------------------------------------------------------------
+  -- EMI Tests 1-4: Permanent Monotonic Numbering across First, Middle & Latest Reversals
+  -- --------------------------------------------------------------------------
+  -- Create 4-installment zero-interest loan (interest_rate_bps = 0, principal = 800,000, monthly = 200,000)
+  v_res1 := public.create_emi_and_record_first_payment(
+    'Laptop Zero Interest', 'Laptop', v_parents_cat, 200000, '2026-10', '2026-10-05',
+    4, 800000, 0, 5, 'Inst 1', 'upi', 'idem-create-laptop'
   );
-  v_plan_id := (v_emi_res -> 'emi_plan' ->> 'id')::UUID;
-  v_inst1_id := (v_emi_res -> 'installment' ->> 'id')::UUID;
+  v_plan_zero_int := (v_res1 -> 'emi_plan' ->> 'id')::UUID;
+  v_inst1_id := (v_res1 -> 'installment' ->> 'id')::UUID;
+  ASSERT (v_res1 -> 'installment' ->> 'installment_number')::INTEGER = 1;
 
-  -- Idempotency replay returns same records without error or duplication
+  -- Idempotent replay returns exact match
   ASSERT (public.create_emi_and_record_first_payment(
-    'AC Loan', 'AC', v_parents_cat, 240000, '2026-11', '2026-11-05',
-    2, 450000, NULL, 5, 'Nov installment', 'upi', 'idem-create-ac-1'
-  ) ->> 'idempotent_replay')::BOOLEAN = true, 'TEST 1 failed: idempotent create replay mismatch';
+    'Laptop Zero Interest', 'Laptop', v_parents_cat, 200000, '2026-10', '2026-10-05',
+    4, 800000, 0, 5, 'Inst 1', 'upi', 'idem-create-laptop'
+  ) ->> 'idempotent_replay')::BOOLEAN = true;
 
-  -- TEST 2: Duplicate installment key ('2026-11') MUST FAIL
-  v_failed := false;
+  -- Same idempotency key with DIFFERENT payload MUST raise 23505
+  v_caught := false;
   BEGIN
-    PERFORM public.record_emi_payment(v_plan_id, '2026-11', '2026-11-06');
-  EXCEPTION WHEN unique_violation OR OTHERS THEN
-    v_failed := true;
+    PERFORM public.create_emi_and_record_first_payment(
+      'Different Name', 'Laptop', v_parents_cat, 200000, '2026-10', '2026-10-05',
+      4, 800000, 0, 5, 'Inst 1', 'upi', 'idem-create-laptop'
+    );
+  EXCEPTION WHEN unique_violation THEN
+    v_caught := true;
   END;
-  ASSERT v_failed, 'TEST 2 failed: duplicate installment_key allowed!';
+  ASSERT v_caught, 'Expected 23505 for mismatched payload with same idempotency key';
 
-  -- TEST 3: Record 2nd installment ('2026-12') -> marks emi_plan completed
-  v_inst2_res := public.record_emi_payment(v_plan_id, '2026-12', '2026-12-05', 240000, NULL, 'upi', 'idem-pay-2');
-  ASSERT (v_inst2_res -> 'emi_plan' ->> 'status') = 'completed', 'TEST 3a failed: plan should be completed after 2/2 payments';
-  ASSERT (v_inst2_res -> 'installment' ->> 'installment_number')::INTEGER = 2, 'TEST 3b failed: installment # should be 2';
+  -- Pay #2 ('2026-11') and #3 ('2026-12')
+  v_res2 := public.record_emi_payment(v_plan_zero_int, '2026-11', '2026-11-05', 200000, 'Inst 2', 'upi', 'idem-pay-2');
+  v_inst2_id := (v_res2 -> 'installment' ->> 'id')::UUID;
+  ASSERT (v_res2 -> 'installment' ->> 'installment_number')::INTEGER = 2;
 
-  -- TEST 4: Reverse 1st installment & pay a new installment -> status reverts to active & MAX+1 numbering = 3 (never collides with 2)
+  v_res3 := public.record_emi_payment(v_plan_zero_int, '2026-12', '2026-12-05', 200000, 'Inst 3', 'upi', 'idem-pay-3');
+  v_inst3_id := (v_res3 -> 'installment' ->> 'id')::UUID;
+  ASSERT (v_res3 -> 'installment' ->> 'installment_number')::INTEGER = 3;
+
+  -- Reverse MIDDLE (#2), LATEST (#3), and FIRST (#1) -> next payment MUST get #4, #5, etc. permanently!
+  PERFORM public.reverse_emi_payment(v_inst2_id, NULL);
+  PERFORM public.reverse_emi_payment(v_inst3_id, NULL);
   PERFORM public.reverse_emi_payment(v_inst1_id, NULL);
-  ASSERT (SELECT status FROM public.emi_plans WHERE id = v_plan_id) = 'active', 'TEST 4a failed: status did not revert to active';
+  ASSERT (SELECT next_installment_number FROM public.emi_plans WHERE id = v_plan_zero_int) = 4,
+    'Permanent monotonic counter did not remain at 4 after reversing 1, 2, and 3';
 
-  v_inst3_res := public.record_emi_payment(v_plan_id, '2027-01', '2027-01-05', 240000, NULL, 'upi');
-  ASSERT (v_inst3_res -> 'installment' ->> 'installment_number')::INTEGER = 3, 'TEST 4b failed: monotonic MAX+1 numbering expected 3';
+  -- Next payment receives #4
+  v_res4 := public.record_emi_payment(v_plan_zero_int, '2026-12', '2026-12-05', 200000, 'Inst 4', 'upi', 'idem-pay-4');
+  ASSERT (v_res4 -> 'installment' ->> 'installment_number')::INTEGER = 4,
+    'Expected permanent monotonic installment_number = 4';
 
-  -- TEST 5: Update EMI payment updates BOTH emi_installments and transactions atomically
-  PERFORM public.update_emi_payment((v_inst3_res -> 'installment' ->> 'id')::UUID, 250000, '2027-01-06', 'Adjusted amount', 'bank_transfer');
-  ASSERT (
-    SELECT amount_paise FROM public.transactions WHERE id = (v_inst3_res -> 'transaction' ->> 'id')::UUID
-  ) = 250000, 'TEST 5 failed: paired transaction not synced';
+  -- Duplicate installment key MUST raise 23505
+  v_caught := false;
+  BEGIN
+    PERFORM public.record_emi_payment(v_plan_zero_int, '2026-12', '2026-12-06');
+  EXCEPTION WHEN unique_violation THEN
+    v_caught := true;
+  END;
+  ASSERT v_caught, 'Duplicate monthly EMI key allowed';
 
-  -- TEST 6: Dashboard math excludes internal transfer (3,000) & sums exact integer paise
-  -- Dec 2026 has: Income = 1,500,000; Expenses = 50,000 (food) + 240,000 (Dec EMI) = 290,000; Opening = 1,000,000
+  -- --------------------------------------------------------------------------
+  -- Reporting Tests (Carry-Forward, Exclusions, Principal vs Remaining Scheduled, Filters)
+  -- --------------------------------------------------------------------------
+  -- Dec 2026 Dashboard:
+  -- Prior opening = 1,000,000 + 500,000 - 100,000 = 1,400,000 paise
+  -- Dec Completed non-transfer Income = 1,500,000; Expenses = 50,000 (food) + 200,000 (EMI) = 250,000
+  -- Closing/Available = 1,400,000 + 1,500,000 - 250,000 = 2,650,000 paise
   v_dash := public.get_dashboard_summary(2026, 12);
-  ASSERT (v_dash ->> 'opening_balance_paise')::BIGINT = 1000000, 'TEST 6a failed: unexpected opening balance';
-  ASSERT (v_dash ->> 'total_income_paise')::BIGINT = 1500000, 'TEST 6b failed: unexpected total income';
-  ASSERT (v_dash ->> 'total_expenses_paise')::BIGINT = 290000, 'TEST 6c failed: unexpected total expenses';
-  ASSERT (v_dash ->> 'net_cash_flow_paise')::BIGINT = 1210000, 'TEST 6d failed: unexpected net cash flow';
+  ASSERT (v_dash ->> 'opening_balance_paise')::BIGINT = 1400000, 'Opening carry-forward mismatch';
+  ASSERT (v_dash ->> 'total_income_paise')::BIGINT = 1500000, 'Dashboard income mismatch';
+  ASSERT (v_dash ->> 'total_expenses_paise')::BIGINT = 250000, 'Dashboard expense mismatch (pending/transfer leaked)';
+  ASSERT (v_dash ->> 'available_balance_paise')::BIGINT = 2650000, 'Available balance mismatch';
 
-  -- TEST 7: Report verifies EMI double-count prevention & distinguishes principal vs remaining scheduled
+  -- Report with ONLY zero-interest loan active (4 installments, 1 paid = 200,000; 3 remaining = 600,000; principal remaining = 600,000)
   v_report := public.get_financial_report('2026-12-01', '2026-12-31', '2026-11-01', '2026-11-30', 'all', NULL, 'all', 'weekly');
-  ASSERT (v_report -> 'summary' ->> 'total_emi_paid_paise')::BIGINT = 240000, 'TEST 7a failed: period EMI paid';
-  ASSERT (v_report -> 'summary' ->> 'total_expenses_paise')::BIGINT = 290000, 'TEST 7b failed: period total expenses';
+  ASSERT (v_report -> 'summary' ->> 'total_emi_paid_paise')::BIGINT = 200000, 'Report period EMI paid mismatch';
+  ASSERT (v_report -> 'summary' ->> 'total_expenses_paise')::BIGINT = 250000, 'Report double-counted EMI or leaked pending';
+  ASSERT (v_report -> 'emi_analysis' ->> 'outstanding_principal_paise')::BIGINT = 600000, 'Zero-interest principal remaining mismatch';
+  ASSERT (v_report -> 'emi_analysis' ->> 'remaining_scheduled_paise')::BIGINT = 600000, 'Remaining scheduled EMI mismatch';
 
-  -- TEST 8: Archiving EMI plan preserves historical transactions and installments
-  PERFORM public.archive_emi_plan(v_plan_id);
-  ASSERT (SELECT status FROM public.emi_plans WHERE id = v_plan_id) = 'archived', 'TEST 8a failed: plan not archived';
-  ASSERT (SELECT COUNT(*) FROM public.transactions WHERE emi_plan_id = v_plan_id) = 2, 'TEST 8b failed: historical EMI txs lost!';
+  -- Now add an interest-bearing loan (14.00% = 1400 bps, total_loan = 1,000,000, monthly = 100,000, 12 months)
+  v_res5 := public.create_emi_and_record_first_payment(
+    'Bike Interest Loan', 'Bike', v_parents_cat, 100000, '2026-12', '2026-12-06',
+    12, 1000000, 1400, 6, 'Bike Dec', 'upi', 'idem-create-bike'
+  );
+  v_plan_int_bearing := (v_res5 -> 'emi_plan' ->> 'id')::UUID;
 
-  -- TEST 9: Clear data & test retry-safe legacy import
+  v_report := public.get_financial_report('2026-12-01', '2026-12-31', NULL, NULL, 'all', NULL, 'all', 'daily');
+  -- Interest-bearing loan lacks principal split -> outstanding_principal_paise MUST be NULL (never subtract full EMI from principal!)
+  ASSERT (v_report -> 'emi_analysis' ->> 'outstanding_principal_paise') IS NULL,
+    'outstanding_principal_paise MUST be NULL when interest-bearing plans exist without amortization split';
+  -- Remaining scheduled payments = (3 * 200,000) + (11 * 100,000) = 1,700,000 paise
+  ASSERT (v_report -> 'emi_analysis' ->> 'remaining_scheduled_paise')::BIGINT = 1700000,
+    'remaining_scheduled_paise mismatch with multiple active EMIs';
+
+  -- Payment method filter test ('upi': food 50,000 + Laptop 200,000 + Bike 100,000 = 350,000)
+  v_pm_report := public.get_financial_report('2026-12-01', '2026-12-31', NULL, NULL, 'all', NULL, 'upi', 'weekly');
+  ASSERT (v_pm_report -> 'summary' ->> 'total_expenses_paise')::BIGINT = 350000, 'Payment method UPI filter mismatch';
+
+  -- Empty period test (2025-01-01..2025-01-31)
+  v_empty_report := public.get_financial_report('2025-01-01', '2025-01-31', NULL, NULL, 'all', NULL, 'all', 'weekly');
+  ASSERT (v_empty_report -> 'summary' ->> 'total_income_paise')::BIGINT = 0;
+  ASSERT (v_empty_report -> 'summary' ->> 'total_expenses_paise')::BIGINT = 0;
+  ASSERT (v_empty_report -> 'summary' ->> 'average_daily_expense_paise')::BIGINT = 0;
+
+  -- Zero-income EMI burden test (2026-12 filtered to 'expense' only -> total_income = 0 -> emi_to_income_ratio_pct = 0)
+  v_zero_inc_report := public.get_financial_report('2026-12-01', '2026-12-31', NULL, NULL, 'expense', NULL, 'all', 'weekly');
+  ASSERT (v_zero_inc_report -> 'summary' ->> 'total_income_paise')::BIGINT = 0;
+  ASSERT (v_zero_inc_report -> 'emi_analysis' ->> 'emi_to_income_ratio_pct')::NUMERIC = 0;
+
+  -- --------------------------------------------------------------------------
+  -- Legacy Migration Tests (All 9 Required Cases)
+  -- --------------------------------------------------------------------------
   PERFORM public.clear_user_financial_data(true);
-  ASSERT (SELECT COUNT(*) FROM public.transactions WHERE user_id = v_user) = 0, 'TEST 9a failed: transactions not cleared';
+  -- Create 1 pre-existing cloud transaction & opening balance to verify Existing Cloud Data Protection
+  UPDATE public.profiles SET initial_opening_balance_paise = 77700 WHERE id = v_user;
+  INSERT INTO public.transactions (user_id, category_id, type, amount_paise, transaction_date, note, payment_method)
+  VALUES (v_user, v_food_cat, 'expense', 12000, '2026-12-01', 'Existing cloud coffee', 'upi')
+  RETURNING id INTO v_pre_cloud_tx_id;
 
+  -- Invalid payload test (non-positive amount MUST abort & rollback without partial categories/EMIs)
+  v_caught := false;
+  BEGIN
+    PERFORM public.import_legacy_financial_data(
+      jsonb_build_object(
+        'categories', jsonb_build_array(jsonb_build_object('id', 'cat_bad', 'name', 'BadCat', 'type', 'expense', 'expenseGroup', 'variable')),
+        'emis', jsonb_build_array(),
+        'transactions', jsonb_build_array(jsonb_build_object('id', 'tx_bad', 'type', 'expense', 'categoryId', 'cat_bad', 'amountPaise', 0, 'date', '2026-12-01'))
+      ),
+      'idem-invalid-payload',
+      false
+    );
+  EXCEPTION WHEN check_violation THEN
+    v_caught := true;
+  END;
+  ASSERT v_caught, 'Invalid legacy payload did not raise check_violation';
+  ASSERT NOT EXISTS (SELECT 1 FROM public.categories WHERE user_id = v_user AND name = 'BadCat'),
+    'Partial category leaked after invalid legacy payload rollback!';
+
+  -- Comprehensive valid legacy payload:
+  -- - Default & custom categories
+  -- - Existing EMI plan + 1 installment history + linked EMI tx
+  -- - Pending tx & internal transfer
+  -- - Normal income + expense
   v_legacy_payload := jsonb_build_object(
-    'user', jsonb_build_object('name', 'Legacy User', 'initialOpeningBalancePaise', 500000),
+    'user', jsonb_build_object('name', 'Legacy Owner', 'initialOpeningBalancePaise', 500000),
     'categories', jsonb_build_array(
       jsonb_build_object('id', 'salary', 'name', 'Salary', 'type', 'income', 'icon', 'Briefcase', 'isDefault', true, 'sortOrder', 1),
-      jsonb_build_object('id', 'cat_custom_coffee', 'name', 'Coffee', 'type', 'expense', 'expenseGroup', 'variable', 'icon', 'Coffee', 'isDefault', false, 'sortOrder', 20)
+      jsonb_build_object('id', 'cat_custom_pet', 'name', 'Pet Care', 'type', 'expense', 'expenseGroup', 'variable', 'icon', 'Tag', 'isDefault', false, 'sortOrder', 20)
     ),
-    'emis', jsonb_build_array(),
+    'emis', jsonb_build_array(
+      jsonb_build_object(
+        'id', 'emi_legacy_1',
+        'name', 'Phone EMI',
+        'emiCategory', 'Phone',
+        'categoryId', 'parents',
+        'monthlyInstallmentPaise', 150000,
+        'totalInstallments', 6,
+        'totalLoanPaise', 900000,
+        'startDate', '2026-11-05',
+        'dueDay', 5,
+        'status', 'active',
+        'payments', jsonb_build_array(
+          jsonb_build_object('id', 'p1', 'installmentKey', '2026-11', 'installmentNumber', 1, 'amountPaise', 150000, 'paidDate', '2026-11-05', 'transactionId', 'tx_leg_emi1')
+        )
+      )
+    ),
     'transactions', jsonb_build_array(
-      jsonb_build_object('id', 'tx_1', 'type', 'income', 'categoryId', 'salary', 'amountPaise', 2000000, 'date', '2026-12-01', 'paymentMethod', 'bank_transfer'),
-      jsonb_build_object('id', 'tx_2', 'type', 'expense', 'categoryId', 'cat_custom_coffee', 'amountPaise', 25000, 'date', '2026-12-02', 'paymentMethod', 'upi', 'note', 'Latte')
+      jsonb_build_object('id', 'tx_leg_inc', 'type', 'income', 'categoryId', 'salary', 'amountPaise', 2500000, 'date', '2026-12-01', 'paymentMethod', 'bank_transfer'),
+      jsonb_build_object('id', 'tx_leg_exp', 'type', 'expense', 'categoryId', 'cat_custom_pet', 'amountPaise', 45000, 'date', '2026-12-02', 'paymentMethod', 'upi'),
+      jsonb_build_object('id', 'tx_leg_emi1', 'type', 'expense', 'categoryId', 'parents', 'amountPaise', 150000, 'date', '2026-11-05', 'emiId', 'emi_legacy_1', 'emiInstallmentKey', '2026-11', 'paymentMethod', 'upi'),
+      jsonb_build_object('id', 'tx_leg_pend', 'type', 'expense', 'categoryId', 'cat_custom_pet', 'amountPaise', 80000, 'date', '2026-12-04', 'status', 'pending'),
+      jsonb_build_object('id', 'tx_leg_xfer', 'type', 'expense', 'categoryId', 'cat_custom_pet', 'amountPaise', 500000, 'date', '2026-12-04', 'isInternalTransfer', true)
     )
   );
 
-  v_import_1 := public.import_legacy_financial_data(v_legacy_payload, 'legacy-import-run-1', true);
-  ASSERT (v_import_1 -> 'summary' ->> 'transactions_imported')::INTEGER = 2, 'TEST 9b failed: expected 2 imported transactions';
-  ASSERT (v_import_1 -> 'summary' ->> 'imported_income_paise')::BIGINT = 2000000, 'TEST 9c failed: imported income mismatch';
-  ASSERT (v_import_1 -> 'summary' ->> 'imported_expenses_paise')::BIGINT = 25000, 'TEST 9d failed: imported expense mismatch';
+  v_import_1 := public.import_legacy_financial_data(v_legacy_payload, 'legacy-run-1', false);
+  ASSERT (v_import_1 ->> 'idempotent_replay')::BOOLEAN = false;
+  ASSERT (v_import_1 -> 'summary' ->> 'transactions_imported')::INTEGER = 5;
+  ASSERT (v_import_1 -> 'summary' ->> 'emi_plans_imported')::INTEGER = 1;
+  ASSERT (v_import_1 -> 'summary' ->> 'emi_installments_imported')::INTEGER = 1;
+  -- Completed non-transfer sums only: income = 2,500,000; expenses = 45,000 + 150,000 = 195,000
+  ASSERT (v_import_1 -> 'summary' ->> 'imported_income_paise')::BIGINT = 2500000;
+  ASSERT (v_import_1 -> 'summary' ->> 'imported_expenses_paise')::BIGINT = 195000;
 
-  -- Retry same idempotency key -> idempotent replay, zero duplicate rows
-  v_import_2 := public.import_legacy_financial_data(v_legacy_payload, 'legacy-import-run-1', true);
-  ASSERT (v_import_2 ->> 'idempotent_replay')::BOOLEAN = true, 'TEST 9e failed: expected idempotent replay';
-  ASSERT (SELECT COUNT(*) FROM public.transactions WHERE user_id = v_user) = 2, 'TEST 9f failed: duplicate rows created on retry!';
+  -- Existing cloud protection check: pre-existing tx AND non-zero opening balance (77700) stayed untouched!
+  ASSERT EXISTS (SELECT 1 FROM public.transactions WHERE id = v_pre_cloud_tx_id),
+    'Pre-existing cloud transaction was lost during legacy migration!';
+  ASSERT (SELECT initial_opening_balance_paise FROM public.profiles WHERE id = v_user) = 77700,
+    'Existing non-zero cloud opening balance was overwritten when p_replace_opening_balance = false!';
 
-  RAISE NOTICE 'ALL 9 FINANCIAL INTEGRITY & MIGRATION TESTS PASSED SUCCESSFULLY.';
+  -- Replay same key + same payload -> idempotent replay
+  v_import_2 := public.import_legacy_financial_data(v_legacy_payload, 'legacy-run-1', false);
+  ASSERT (v_import_2 ->> 'idempotent_replay')::BOOLEAN = true;
+  ASSERT (SELECT COUNT(*) FROM public.transactions WHERE user_id = v_user) = 6,
+    'Duplicate transactions inserted on replay (expected 1 pre-existing + 5 imported = 6)';
+
+  -- Same idempotency key + DIFFERENT payload -> MUST raise 23505!
+  v_caught := false;
+  BEGIN
+    PERFORM public.import_legacy_financial_data(
+      jsonb_set(v_legacy_payload, '{user,name}', '"Tampered"'::jsonb),
+      'legacy-run-1',
+      false
+    );
+  EXCEPTION WHEN unique_violation THEN
+    v_caught := true;
+  END;
+  ASSERT v_caught, 'Different payload with same legacy idempotency key was not rejected!';
+
+  SET CONSTRAINTS ALL IMMEDIATE;
+  RAISE NOTICE 'ALL FINANCIAL INTEGRITY, REPORTING & LEGACY MIGRATION TESTS PASSED.';
 END
 $$;
 

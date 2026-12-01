@@ -1,8 +1,7 @@
 -- ============================================================================
--- 004_reporting_functions.sql
--- FinTrack Reporting View & Server-Side Financial Analytics RPCs
--- Integer-paise precision, Asia/Kolkata boundaries, zero Budget/Savings dependencies
--- Execution Order: 4 of 4 (Run immediately after 003_database_functions.sql)
+-- 20261202000004_reporting_functions.sql
+-- FinTrack Reporting View & Server-Side Analytics RPCs (Migration 4 of 4)
+-- Integer-paise precision, Asia/Kolkata dates, zero Budget/Savings dependencies
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
@@ -34,6 +33,7 @@ JOIN public.categories c
 WHERE t.status = 'completed'
   AND t.is_internal_transfer = false;
 
+REVOKE ALL ON public.v_completed_ledger FROM PUBLIC, anon;
 GRANT SELECT ON public.v_completed_ledger TO authenticated;
 
 -- ----------------------------------------------------------------------------
@@ -70,11 +70,11 @@ DECLARE
   v_recent_tx JSONB;
 BEGIN
   IF v_user_id IS NULL THEN
-    RAISE EXCEPTION 'Authentication required';
+    RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501';
   END IF;
 
   IF p_month < 1 OR p_month > 12 OR p_year < 1970 OR p_year > 2100 THEN
-    RAISE EXCEPTION 'Invalid year (%) or month (%)', p_year, p_month;
+    RAISE EXCEPTION 'Invalid year (%) or month (%)', p_year, p_month USING ERRCODE = '22023';
   END IF;
 
   v_month_start := make_date(p_year, p_month, 1);
@@ -85,7 +85,6 @@ BEGIN
   FROM public.profiles p
   WHERE p.id = v_user_id;
 
-  -- Prior months net cash flow (completed, non-transfer only)
   SELECT COALESCE(
     SUM(CASE WHEN t.type = 'income' THEN t.amount_paise ELSE -t.amount_paise END),
     0
@@ -99,7 +98,6 @@ BEGIN
 
   v_opening_balance := v_initial_opening + v_prior_net;
 
-  -- Selected month breakdown
   SELECT
     COALESCE(SUM(t.amount_paise) FILTER (WHERE t.type = 'income' AND c.slug = 'salary'), 0)::BIGINT,
     COALESCE(SUM(t.amount_paise) FILTER (WHERE t.type = 'income' AND c.slug = 'parent_support'), 0)::BIGINT,
@@ -168,7 +166,13 @@ REVOKE ALL ON FUNCTION public.get_dashboard_summary(INTEGER, INTEGER) FROM PUBLI
 GRANT EXECUTE ON FUNCTION public.get_dashboard_summary(INTEGER, INTEGER) TO authenticated;
 
 -- ----------------------------------------------------------------------------
--- 3. RPC: Comprehensive Financial Report (Filtered Range, Charts, EMI & Payment Methods)
+-- 3. RPC: Comprehensive Financial Report
+-- Correction #5:
+--   - outstanding_principal_paise is computed ONLY when total_loan_paise IS NOT NULL AND interest_rate_bps = 0
+--     (explicit zero-interest loan where every rupee paid reduces principal 1:1).
+--   - For interest-bearing loans (interest_rate_bps > 0) or unknown interest (interest_rate_bps IS NULL)
+--     or unspecified loan amount, returns NULL rather than misleadingly subtracting full EMIs from principal.
+--   - remaining_scheduled_paise is returned separately from outstanding_principal_paise.
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.get_financial_report(
   p_start DATE,
@@ -208,19 +212,19 @@ DECLARE
   v_current_month_key TEXT := to_char((now() AT TIME ZONE 'Asia/Kolkata')::DATE, 'YYYY-MM');
 BEGIN
   IF v_user_id IS NULL THEN
-    RAISE EXCEPTION 'Authentication required';
+    RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501';
   END IF;
 
   IF p_start IS NULL OR p_end IS NULL OR p_end < p_start THEN
-    RAISE EXCEPTION 'Invalid reporting date range';
+    RAISE EXCEPTION 'Invalid reporting date range' USING ERRCODE = '22023';
   END IF;
 
   IF p_type NOT IN ('all', 'income', 'expense') THEN
-    RAISE EXCEPTION 'Invalid p_type filter "%"', p_type;
+    RAISE EXCEPTION 'Invalid p_type filter "%"', p_type USING ERRCODE = '22023';
   END IF;
 
   IF p_granularity NOT IN ('daily', 'weekly', 'monthly') THEN
-    RAISE EXCEPTION 'Invalid p_granularity "%"', p_granularity;
+    RAISE EXCEPTION 'Invalid p_granularity "%"', p_granularity USING ERRCODE = '22023';
   END IF;
 
   v_span_days := (p_end - p_start) + 1;
@@ -233,7 +237,6 @@ BEGIN
     v_elapsed_days := GREATEST(1, (LEAST(p_end, v_today_ist) - p_start) + 1);
   END IF;
 
-  -- Current period totals
   SELECT
     COALESCE(SUM(t.amount_paise) FILTER (WHERE t.type = 'income'), 0)::BIGINT,
     COALESCE(SUM(t.amount_paise) FILTER (WHERE t.type = 'expense'), 0)::BIGINT,
@@ -254,7 +257,6 @@ BEGIN
       OR (t.payment_method::TEXT = p_payment_method)
     );
 
-  -- Previous period totals
   SELECT
     COALESCE(SUM(t.amount_paise) FILTER (WHERE t.type = 'income'), 0)::BIGINT,
     COALESCE(SUM(t.amount_paise) FILTER (WHERE t.type = 'expense'), 0)::BIGINT
@@ -272,7 +274,6 @@ BEGIN
       OR (t.payment_method::TEXT = p_payment_method)
     );
 
-  -- Highest single expense in current range
   SELECT to_jsonb(h)
   INTO v_highest_tx
   FROM (
@@ -301,7 +302,6 @@ BEGIN
     LIMIT 1
   ) h;
 
-  -- Expense category breakdown
   SELECT COALESCE(jsonb_agg(row_data ORDER BY total_paise DESC), '[]'::jsonb)
   INTO v_expense_breakdown
   FROM (
@@ -335,7 +335,6 @@ BEGIN
     GROUP BY c.id, c.slug, c.name, c.expense_group, c.icon
   ) row_data;
 
-  -- Income source breakdown
   SELECT COALESCE(jsonb_agg(row_data ORDER BY total_paise DESC), '[]'::jsonb)
   INTO v_income_breakdown
   FROM (
@@ -368,7 +367,6 @@ BEGIN
     GROUP BY c.id, c.slug, c.name, c.icon
   ) row_data;
 
-  -- Payment method breakdown
   SELECT COALESCE(jsonb_agg(row_data ORDER BY total_paise DESC), '[]'::jsonb)
   INTO v_payment_methods
   FROM (
@@ -398,7 +396,6 @@ BEGIN
     GROUP BY COALESCE(t.payment_method::TEXT, 'unspecified')
   ) row_data;
 
-  -- Grouped time series (daily / weekly / monthly buckets covering the entire selected range)
   IF p_granularity = 'daily' THEN
     SELECT COALESCE(jsonb_agg(row_data ORDER BY bucket_start), '[]'::jsonb)
     INTO v_grouped_series
@@ -452,7 +449,6 @@ BEGIN
       GROUP BY gs::DATE
     ) row_data;
   ELSE
-    -- Weekly 7-day buckets from p_start..p_end
     SELECT COALESCE(jsonb_agg(row_data ORDER BY bucket_idx), '[]'::jsonb)
     INTO v_grouped_series
     FROM (
@@ -480,7 +476,6 @@ BEGIN
     ) row_data;
   END IF;
 
-  -- EMI analysis: explicitly distinguishes outstanding_principal_paise vs remaining_scheduled_paise
   WITH plan_stats AS (
     SELECT
       ep.id AS emi_plan_id,
@@ -489,6 +484,7 @@ BEGIN
       ep.monthly_installment_paise,
       ep.total_installments,
       ep.total_loan_paise,
+      ep.interest_rate_bps,
       ep.due_day,
       ep.status,
       COALESCE(COUNT(ei.id), 0)::INTEGER AS paid_count,
@@ -516,21 +512,23 @@ BEGIN
     'pending_installments_count', (
       SELECT CASE
         WHEN BOOL_OR(total_installments IS NOT NULL)
-          THEN SUM(GREATEST(0, COALESCE(total_installments, 0) - paid_count))::INTEGER
+          THEN SUM(CASE WHEN total_installments IS NOT NULL THEN GREATEST(0, total_installments - paid_count) ELSE 0 END)::INTEGER
         ELSE NULL
       END
       FROM plan_stats WHERE status = 'active'
     ),
-    -- Principal loan remaining (for plans where user configured total_loan_paise)
+    -- Accurate principal calculation ONLY when explicit zero-interest (interest_rate_bps = 0) & total_loan_paise set.
+    -- Returns NULL whenever any active plan is interest-bearing (> 0) or lacks principal split information.
     'outstanding_principal_paise', (
       SELECT CASE
-        WHEN BOOL_OR(total_loan_paise IS NOT NULL)
-          THEN SUM(CASE WHEN total_loan_paise IS NOT NULL THEN GREATEST(0, total_loan_paise - paid_total_paise) ELSE 0 END)::BIGINT
+        WHEN COUNT(*) FILTER (WHERE total_loan_paise IS NOT NULL AND interest_rate_bps = 0) > 0
+             AND COUNT(*) FILTER (WHERE interest_rate_bps > 0 OR (total_loan_paise IS NOT NULL AND interest_rate_bps IS NULL)) = 0
+          THEN SUM(CASE WHEN total_loan_paise IS NOT NULL AND interest_rate_bps = 0 THEN GREATEST(0, total_loan_paise - paid_total_paise) ELSE 0 END)::BIGINT
         ELSE NULL
       END
       FROM plan_stats WHERE status = 'active'
     ),
-    -- Scheduled future installment commitments (for plans where user configured total_installments)
+    -- Separate remaining scheduled EMI commitment regardless of interest structure
     'remaining_scheduled_paise', (
       SELECT CASE
         WHEN BOOL_OR(total_installments IS NOT NULL)

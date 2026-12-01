@@ -39,21 +39,23 @@ Run each SQL file **strictly in order** via **Supabase Dashboard → SQL Editor*
 
 | Step | File Path | Purpose |
 |---|---|---|
-| **1** | `supabase/migrations/001_initial_schema.sql` | Creates `payment_method_enum`, 6 normalized tables (`profiles`, `user_settings`, `categories`, `emi_plans`, `transactions`, `emi_installments`), composite ownership/type FKs, `CHECK` constraints, and indexes. |
-| **2** | `supabase/migrations/002_security_policies.sql` | Revokes unsafe table privileges (locks `emi_installments` to `SELECT` only for `authenticated`), enables & forces RLS on all 6 tables, creates unambiguous RLS policies and `RESTRICTIVE` EMI transaction guards. |
-| **3** | `supabase/migrations/003_database_functions.sql` | Installs `updated_at` & integrity guard triggers, `handle_new_user` trigger + existing-user backfill, internal default category seeder, atomic EMI RPCs, legacy migration RPC, and data reset RPC. |
-| **4** | `supabase/migrations/004_reporting_functions.sql` | Creates `v_completed_ledger` security-invoker view plus `get_dashboard_summary` and `get_financial_report` RPCs. |
+| **1** | `supabase/migrations/20261202000001_initial_schema.sql` | Creates `payment_method_enum`, 6 normalized tables (`profiles`, `user_settings`, `categories`, `emi_plans`, `transactions`, `emi_installments`), composite ownership/type FKs, permanent `next_installment_number` counter, `CHECK` constraints, and indexes. |
+| **2** | `supabase/migrations/20261202000002_security_policies.sql` | Enforces column-level least-privilege grants, revokes unsafe writes (locks `emi_installments` to `SELECT` only and `emi_plans` creation to RPCs), enables & forces RLS on all 6 tables, and creates anti-spoofing `RESTRICTIVE` EMI guards. |
+| **3** | `supabase/migrations/20261202000003_database_functions.sql` | Installs `updated_at` & integrity guard triggers, `handle_new_user` trigger + existing-user backfill, internal default category seeder, atomic EMI RPCs, payload-hash verified legacy migration RPC, and data reset RPC. |
+| **4** | `supabase/migrations/20261202000004_reporting_functions.sql` | Creates `v_completed_ledger` security-invoker view plus `get_dashboard_summary` and `get_financial_report` RPCs. |
 
 ---
 
-## 4. Run Verification Tests (Non-Destructive Rollback)
+## 4. Run Verification Tests (Disposable Local DB / Non-Destructive Rollback)
 
-Paste and run each test file inside **Supabase Dashboard → SQL Editor** (both files wrap all assertions in `BEGIN; ... ROLLBACK;` so zero test data remains):
+Run against a disposable local Supabase database (`supabase start && supabase db reset`) OR inside SQL Editor (all assertions in `database_security_tests.sql` and `financial_integrity_tests.sql` wrap inside `BEGIN; SET CONSTRAINTS ALL IMMEDIATE; ... ROLLBACK;`):
 
 1. Run `supabase/tests/database_security_tests.sql`
-   - Confirms `ALL 10 SECURITY & RLS TESTS PASSED SUCCESSFULLY.` (cross-user isolation, category type mismatch rejection, direct `emi_installments` write denial, EMI-tx bypass denial, internal seeding protection).
+   - Confirms `ALL SECURITY, CATALOG, RLS ZERO-ROW & ANTI-SPOOFING TESTS PASSED.`
 2. Run `supabase/tests/financial_integrity_tests.sql`
-   - Confirms `ALL 9 FINANCIAL INTEGRITY & MIGRATION TESTS PASSED SUCCESSFULLY.` (atomic EMI creation, duplicate prevention, monotonic numbering after deletion, transaction-installment sync, paise calculations, archive preservation, retry-safe legacy import).
+   - Confirms `ALL FINANCIAL INTEGRITY, REPORTING & LEGACY MIGRATION TESTS PASSED.`
+3. Run `supabase/tests/concurrency_tests.sql` (Section 1 via `dblink` or Section 2 via parallel `psql` subshells against local `supabase start` DB)
+   - Confirms parallel duplicate key race rejects cleanly (`23505`) while parallel distinct months serialize with monotonic installment numbers.
 
 ---
 
@@ -80,6 +82,6 @@ npx expo start -c
 - [ ] Admin test account created in **Authentication → Users**
 - [ ] Verify backfill created rows in `public.profiles`, `public.user_settings`, and 17 rows in `public.categories` for the created user
 - [ ] Redirect URLs (`fintrack://auth/reset-password`) added in Auth settings
-- [ ] Migrations `001` through `004` executed cleanly with zero errors
-- [ ] Both `supabase/tests/*.sql` suites pass with `NOTICE` confirmation
+- [ ] Migrations `20261202000001` through `20261202000004` executed cleanly with zero errors
+- [ ] All 3 `supabase/tests/*.sql` suites (`database_security_tests.sql`, `financial_integrity_tests.sql`, `concurrency_tests.sql`) pass on a disposable local Supabase database
 - [ ] Frontend repository refactoring approved before connecting `EXPO_PUBLIC_SUPABASE_*`

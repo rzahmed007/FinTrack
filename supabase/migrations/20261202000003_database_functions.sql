@@ -1,7 +1,6 @@
 -- ============================================================================
--- 003_database_functions.sql
--- FinTrack Triggers, Auth Seeding, Backfill & Atomic RPC Functions
--- Execution Order: 3 of 4 (Run immediately after 002_security_policies.sql)
+-- 20261202000003_database_functions.sql
+-- FinTrack Triggers, Auth Seeding, Backfill & Atomic RPCs (Migration 3 of 4)
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
@@ -20,36 +19,30 @@ $$;
 
 DROP TRIGGER IF EXISTS trg_profiles_updated_at ON public.profiles;
 CREATE TRIGGER trg_profiles_updated_at
-  BEFORE UPDATE ON public.profiles
-  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+  BEFORE UPDATE ON public.profiles FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
 DROP TRIGGER IF EXISTS trg_user_settings_updated_at ON public.user_settings;
 CREATE TRIGGER trg_user_settings_updated_at
-  BEFORE UPDATE ON public.user_settings
-  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+  BEFORE UPDATE ON public.user_settings FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
 DROP TRIGGER IF EXISTS trg_categories_updated_at ON public.categories;
 CREATE TRIGGER trg_categories_updated_at
-  BEFORE UPDATE ON public.categories
-  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+  BEFORE UPDATE ON public.categories FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
 DROP TRIGGER IF EXISTS trg_emi_plans_updated_at ON public.emi_plans;
 CREATE TRIGGER trg_emi_plans_updated_at
-  BEFORE UPDATE ON public.emi_plans
-  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+  BEFORE UPDATE ON public.emi_plans FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
 DROP TRIGGER IF EXISTS trg_transactions_updated_at ON public.transactions;
 CREATE TRIGGER trg_transactions_updated_at
-  BEFORE UPDATE ON public.transactions
-  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+  BEFORE UPDATE ON public.transactions FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
 DROP TRIGGER IF EXISTS trg_emi_installments_updated_at ON public.emi_installments;
 CREATE TRIGGER trg_emi_installments_updated_at
-  BEFORE UPDATE ON public.emi_installments
-  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+  BEFORE UPDATE ON public.emi_installments FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
 -- ----------------------------------------------------------------------------
--- 2. Trigger: Protect Category Integrity (Prevent type changes on referenced categories)
+-- 2. Trigger: Protect Category Integrity (Block type changes & historical deletes)
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.guard_category_mutations()
 RETURNS TRIGGER
@@ -89,7 +82,82 @@ CREATE TRIGGER trg_categories_guard
   FOR EACH ROW EXECUTE FUNCTION public.guard_category_mutations();
 
 -- ----------------------------------------------------------------------------
--- 3. Trigger: Defense-in-depth Guard for EMI-linked Transactions
+-- 3. Trigger: Protect EMI Plans Business Rules & Protected Counter
+-- SECURITY INVOKER so current_user reflects actual caller role (blocks authenticated spoofing)
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.guard_emi_plan_mutations()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_in_trusted_rpc BOOLEAN :=
+    current_user NOT IN ('authenticated', 'anon')
+    AND current_setting('app.emi_rpc_context', true) = 'true';
+  v_paid_count INTEGER;
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF NOT v_in_trusted_rpc THEN
+      RAISE EXCEPTION 'EMI plans must be created through create_emi_and_record_first_payment or import_legacy_financial_data'
+        USING ERRCODE = '42501';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP = 'UPDATE' THEN
+    IF NOT v_in_trusted_rpc THEN
+      IF NEW.next_installment_number IS DISTINCT FROM OLD.next_installment_number
+         OR NEW.idempotency_key IS DISTINCT FROM OLD.idempotency_key
+         OR NEW.idempotency_hash IS DISTINCT FROM OLD.idempotency_hash
+         OR NEW.user_id IS DISTINCT FROM OLD.user_id
+         OR NEW.category_type IS DISTINCT FROM OLD.category_type THEN
+        RAISE EXCEPTION 'Protected EMI plan counter/metadata cannot be mutated directly'
+          USING ERRCODE = '42501';
+      END IF;
+    END IF;
+
+    SELECT COUNT(*) INTO v_paid_count
+    FROM public.emi_installments ei
+    WHERE ei.emi_plan_id = OLD.id;
+
+    IF NEW.total_installments IS NOT NULL AND NEW.total_installments < v_paid_count THEN
+      RAISE EXCEPTION 'total_installments (%) cannot be less than already paid installments (%)',
+        NEW.total_installments, v_paid_count;
+    END IF;
+
+    IF NEW.status = 'active'
+       AND NEW.total_installments IS NOT NULL
+       AND v_paid_count >= NEW.total_installments THEN
+      RAISE EXCEPTION 'Cannot mark EMI plan active when all % installments are paid', NEW.total_installments;
+    END IF;
+
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP = 'DELETE' THEN
+    IF EXISTS (SELECT 1 FROM public.emi_installments ei WHERE ei.emi_plan_id = OLD.id)
+       OR EXISTS (SELECT 1 FROM public.transactions t WHERE t.emi_plan_id = OLD.id) THEN
+      IF NOT v_in_trusted_rpc THEN
+        RAISE EXCEPTION 'Cannot delete EMI plan with paid history; archive it via archive_emi_plan instead'
+          USING ERRCODE = '23503';
+      END IF;
+    END IF;
+    RETURN OLD;
+  END IF;
+
+  RETURN NULL;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_emi_plans_guard ON public.emi_plans;
+CREATE TRIGGER trg_emi_plans_guard
+  BEFORE INSERT OR UPDATE OR DELETE ON public.emi_plans
+  FOR EACH ROW EXECUTE FUNCTION public.guard_emi_plan_mutations();
+
+-- ----------------------------------------------------------------------------
+-- 4. Trigger: Anti-Spoofing Guard for EMI-linked Transactions
+-- SECURITY INVOKER: requires BOTH non-client active role (SECURITY DEFINER RPC owner)
+-- AND transaction-local app.emi_rpc_context = 'true'. Calling set_config as authenticated CANNOT pass.
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.guard_transaction_emi_mutations()
 RETURNS TRIGGER
@@ -97,26 +165,31 @@ LANGUAGE plpgsql
 SET search_path = public, pg_temp
 AS $$
 DECLARE
-  v_in_rpc BOOLEAN := current_setting('app.emi_rpc_context', true) = 'true';
+  v_in_trusted_rpc BOOLEAN :=
+    current_user NOT IN ('authenticated', 'anon')
+    AND current_setting('app.emi_rpc_context', true) = 'true';
 BEGIN
-  IF v_in_rpc THEN
+  IF v_in_trusted_rpc THEN
     RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
   END IF;
 
   IF TG_OP = 'INSERT' THEN
     IF NEW.emi_plan_id IS NOT NULL OR NEW.emi_installment_key IS NOT NULL THEN
-      RAISE EXCEPTION 'EMI transactions must be created through record_emi_payment or create_emi_and_record_first_payment';
+      RAISE EXCEPTION 'EMI transactions must be created through record_emi_payment or create_emi_and_record_first_payment'
+        USING ERRCODE = '42501';
     END IF;
     RETURN NEW;
   ELSIF TG_OP = 'UPDATE' THEN
     IF OLD.emi_plan_id IS NOT NULL OR OLD.emi_installment_key IS NOT NULL
        OR NEW.emi_plan_id IS NOT NULL OR NEW.emi_installment_key IS NOT NULL THEN
-      RAISE EXCEPTION 'EMI transactions must be modified through update_emi_payment';
+      RAISE EXCEPTION 'EMI transactions must be modified through update_emi_payment'
+        USING ERRCODE = '42501';
     END IF;
     RETURN NEW;
   ELSIF TG_OP = 'DELETE' THEN
     IF OLD.emi_plan_id IS NOT NULL OR OLD.emi_installment_key IS NOT NULL THEN
-      RAISE EXCEPTION 'EMI transactions must be reversed through reverse_emi_payment';
+      RAISE EXCEPTION 'EMI transactions must be reversed through reverse_emi_payment'
+        USING ERRCODE = '42501';
     END IF;
     RETURN OLD;
   END IF;
@@ -131,7 +204,7 @@ CREATE TRIGGER trg_transactions_emi_guard
   FOR EACH ROW EXECUTE FUNCTION public.guard_transaction_emi_mutations();
 
 -- ----------------------------------------------------------------------------
--- 4. Internal Category Seeding Helper (Restricted: NEVER callable directly by users)
+-- 5. Internal Category Seeding Helper (Revoked from PUBLIC, anon, authenticated)
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.seed_default_categories_internal(p_user_id UUID)
 RETURNS INTEGER
@@ -142,7 +215,6 @@ AS $$
 DECLARE
   v_inserted INTEGER := 0;
 BEGIN
-  -- If an archived default exists with the same slug, un-archive it; otherwise insert if missing
   UPDATE public.categories c
   SET is_archived = false
   WHERE c.user_id = p_user_id
@@ -195,7 +267,7 @@ $$;
 REVOKE ALL ON FUNCTION public.seed_default_categories_internal(UUID) FROM PUBLIC, anon, authenticated;
 
 -- ----------------------------------------------------------------------------
--- 5. Auth Signup Trigger & Backfill for Pre-Existing Supabase Auth Users
+-- 6. Auth Signup Trigger & Existing-User Backfill
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS TRIGGER
@@ -214,7 +286,11 @@ BEGIN
   );
 
   INSERT INTO public.profiles (id, display_name, email)
-  VALUES (NEW.id, left(v_name, 80), COALESCE(NULLIF(trim(NEW.email), ''), NEW.id::text || '@local.invalid'))
+  VALUES (
+    NEW.id,
+    left(v_name, 80),
+    COALESCE(NULLIF(trim(NEW.email), ''), NEW.id::text || '@local.invalid')
+  )
   ON CONFLICT (id) DO NOTHING;
 
   INSERT INTO public.user_settings (user_id)
@@ -233,7 +309,7 @@ CREATE TRIGGER on_auth_user_created
   AFTER INSERT ON auth.users
   FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
 
--- Idempotent Backfill for existing auth.users created before this trigger existed
+-- Idempotent backfill for existing Supabase Auth users created before trigger
 DO $$
 DECLARE
   v_user RECORD;
@@ -268,7 +344,7 @@ END
 $$;
 
 -- ----------------------------------------------------------------------------
--- 6. RPC: User Profile Initialization (Self-Scoped, Idempotent)
+-- 7. RPC: User Profile Initialization (Self-Scoped, Idempotent)
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.initialize_user_profile()
 RETURNS JSONB
@@ -286,7 +362,7 @@ DECLARE
   v_seeded INTEGER;
 BEGIN
   IF v_user_id IS NULL THEN
-    RAISE EXCEPTION 'Authentication required';
+    RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501';
   END IF;
 
   SELECT u.email, u.raw_user_meta_data
@@ -330,7 +406,7 @@ REVOKE ALL ON FUNCTION public.initialize_user_profile() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.initialize_user_profile() TO authenticated;
 
 -- ----------------------------------------------------------------------------
--- 7. RPC: Restore Default Categories (Self-Scoped)
+-- 8. RPC: Restore Default Categories (Self-Scoped)
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.restore_default_categories()
 RETURNS JSONB
@@ -344,7 +420,7 @@ DECLARE
   v_categories JSONB;
 BEGIN
   IF v_user_id IS NULL THEN
-    RAISE EXCEPTION 'Authentication required';
+    RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501';
   END IF;
 
   v_restored_count := public.seed_default_categories_internal(v_user_id);
@@ -365,7 +441,7 @@ REVOKE ALL ON FUNCTION public.restore_default_categories() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.restore_default_categories() TO authenticated;
 
 -- ----------------------------------------------------------------------------
--- 8. RPC: Record EMI Payment (Atomic, Retry-Safe, Monotonic Numbering)
+-- 9. RPC: Record EMI Payment (Atomic, Monotonic Counter, Retry-Safe Payload Verification)
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.record_emi_payment(
   p_emi_plan_id UUID,
@@ -394,18 +470,20 @@ DECLARE
   v_tx public.transactions%ROWTYPE;
   v_inst public.emi_installments%ROWTYPE;
   v_clean_idem TEXT := NULLIF(trim(COALESCE(p_idempotency_key, '')), '');
+  v_req_hash TEXT;
   v_prev_ctx TEXT := COALESCE(current_setting('app.emi_rpc_context', true), 'false');
 BEGIN
   IF v_user_id IS NULL THEN
-    RAISE EXCEPTION 'Authentication required';
+    RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501';
   END IF;
 
   IF p_installment_key IS NULL
      OR p_installment_key !~ '^([0-9]{4}-(0[1-9]|1[0-2])|inst-[1-9][0-9]*)$' THEN
-    RAISE EXCEPTION 'Invalid installment key "%". Expected YYYY-MM or inst-N.', COALESCE(p_installment_key, 'NULL');
+    RAISE EXCEPTION 'Invalid installment key "%". Expected YYYY-MM or inst-N.', COALESCE(p_installment_key, 'NULL')
+      USING ERRCODE = '22023';
   END IF;
 
-  -- Lock plan exclusively for this transaction to prevent race conditions
+  -- Lock plan row FOR UPDATE to serialize concurrent payments and advance monotonic counter safely
   SELECT * INTO v_plan
   FROM public.emi_plans ep
   WHERE ep.id = p_emi_plan_id AND ep.user_id = v_user_id
@@ -415,13 +493,39 @@ BEGIN
     RAISE EXCEPTION 'EMI plan not found';
   END IF;
 
-  -- Retry safety #1: match by explicit client idempotency_key
+  v_amount := COALESCE(p_amount_paise, v_plan.monthly_installment_paise);
+  IF v_amount <= 0 THEN
+    RAISE EXCEPTION 'Payment amount must be greater than zero paise' USING ERRCODE = '23514';
+  END IF;
+
+  v_clean_note := NULLIF(left(trim(COALESCE(p_note, '')), 160), '');
+  v_req_hash := encode(
+    digest(
+      jsonb_build_object(
+        'emi_plan_id', p_emi_plan_id,
+        'installment_key', p_installment_key,
+        'paid_date', p_paid_date,
+        'amount_paise', v_amount,
+        'note', v_clean_note,
+        'payment_method', p_payment_method
+      )::text,
+      'sha256'
+    ),
+    'hex'
+  );
+
+  -- Retry-safety check (with different-payload mismatch rejection!)
   IF v_clean_idem IS NOT NULL THEN
     SELECT * INTO v_existing_tx
     FROM public.transactions t
     WHERE t.user_id = v_user_id AND t.idempotency_key = v_clean_idem;
 
     IF FOUND THEN
+      IF v_existing_tx.idempotency_hash IS DISTINCT FROM v_req_hash THEN
+        RAISE EXCEPTION 'Idempotency key "%" already used with a different EMI payment payload', v_clean_idem
+          USING ERRCODE = '23505';
+      END IF;
+
       SELECT * INTO v_existing_inst
       FROM public.emi_installments ei
       WHERE ei.transaction_id = v_existing_tx.id AND ei.user_id = v_user_id;
@@ -435,7 +539,7 @@ BEGIN
     END IF;
   END IF;
 
-  -- Check duplicate installment_key before inserting
+  -- Duplicate installment check
   SELECT * INTO v_existing_inst
   FROM public.emi_installments ei
   WHERE ei.emi_plan_id = v_plan.id AND ei.installment_key = p_installment_key;
@@ -449,8 +553,7 @@ BEGIN
     RAISE EXCEPTION 'Cannot record payment for EMI plan in status "%"', v_plan.status;
   END IF;
 
-  SELECT COUNT(*), COALESCE(MAX(ei.installment_number), 0) + 1
-  INTO v_paid_count, v_next_number
+  SELECT COUNT(*) INTO v_paid_count
   FROM public.emi_installments ei
   WHERE ei.emi_plan_id = v_plan.id;
 
@@ -458,12 +561,7 @@ BEGIN
     RAISE EXCEPTION 'All % installments for "%" are already paid', v_plan.total_installments, v_plan.name;
   END IF;
 
-  v_amount := COALESCE(p_amount_paise, v_plan.monthly_installment_paise);
-  IF v_amount <= 0 THEN
-    RAISE EXCEPTION 'Payment amount must be greater than zero paise';
-  END IF;
-
-  v_clean_note := NULLIF(left(trim(COALESCE(p_note, '')), 160), '');
+  v_next_number := v_plan.next_installment_number;
   v_tx_note := COALESCE(
     v_clean_note,
     left(v_plan.name || ' (' || v_plan.emi_category || ') • ' || p_installment_key, 160)
@@ -474,12 +572,12 @@ BEGIN
   INSERT INTO public.transactions (
     user_id, category_id, emi_plan_id, emi_installment_key,
     type, amount_paise, transaction_date, note, payment_method,
-    status, is_internal_transfer, idempotency_key
+    status, is_internal_transfer, idempotency_key, idempotency_hash
   )
   VALUES (
     v_user_id, v_plan.category_id, v_plan.id, p_installment_key,
     'expense', v_amount, p_paid_date, v_tx_note, p_payment_method,
-    'completed', false, v_clean_idem
+    'completed', false, v_clean_idem, v_req_hash
   )
   RETURNING * INTO v_tx;
 
@@ -493,12 +591,16 @@ BEGIN
   )
   RETURNING * INTO v_inst;
 
-  IF v_plan.total_installments IS NOT NULL AND (v_paid_count + 1) >= v_plan.total_installments THEN
-    UPDATE public.emi_plans ep
-    SET status = 'completed'
-    WHERE ep.id = v_plan.id
-    RETURNING * INTO v_plan;
-  END IF;
+  -- Advance permanent monotonic counter and mark completed if final installment reached
+  UPDATE public.emi_plans ep
+  SET
+    next_installment_number = ep.next_installment_number + 1,
+    status = CASE
+      WHEN ep.total_installments IS NOT NULL AND (v_paid_count + 1) >= ep.total_installments THEN 'completed'
+      ELSE ep.status
+    END
+  WHERE ep.id = v_plan.id
+  RETURNING * INTO v_plan;
 
   PERFORM set_config('app.emi_rpc_context', v_prev_ctx, true);
 
@@ -508,6 +610,9 @@ BEGIN
     'transaction', to_jsonb(v_tx),
     'installment', to_jsonb(v_inst)
   );
+EXCEPTION WHEN OTHERS THEN
+  PERFORM set_config('app.emi_rpc_context', v_prev_ctx, true);
+  RAISE;
 END;
 $$;
 
@@ -515,7 +620,7 @@ REVOKE ALL ON FUNCTION public.record_emi_payment(UUID, TEXT, DATE, BIGINT, TEXT,
 GRANT EXECUTE ON FUNCTION public.record_emi_payment(UUID, TEXT, DATE, BIGINT, TEXT, public.payment_method_enum, TEXT) TO authenticated;
 
 -- ----------------------------------------------------------------------------
--- 9. RPC: Atomic Create EMI Plan + Record First Payment (Retry-Safe)
+-- 10. RPC: Atomic Create EMI Plan + First Payment (Retry-Safe)
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.create_emi_and_record_first_payment(
   p_name TEXT,
@@ -540,13 +645,15 @@ AS $$
 DECLARE
   v_user_id UUID := auth.uid();
   v_clean_idem TEXT := NULLIF(trim(COALESCE(p_idempotency_key, '')), '');
+  v_req_hash TEXT;
   v_plan public.emi_plans%ROWTYPE;
   v_tx public.transactions%ROWTYPE;
   v_inst public.emi_installments%ROWTYPE;
   v_pay_result JSONB;
+  v_prev_ctx TEXT := COALESCE(current_setting('app.emi_rpc_context', true), 'false');
 BEGIN
   IF v_user_id IS NULL THEN
-    RAISE EXCEPTION 'Authentication required';
+    RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501';
   END IF;
 
   IF NOT EXISTS (
@@ -559,13 +666,36 @@ BEGIN
     RAISE EXCEPTION 'Valid non-archived expense category is required';
   END IF;
 
-  -- Retry-safety check for plan creation
+  v_req_hash := encode(
+    digest(
+      jsonb_build_object(
+        'name', trim(COALESCE(p_name, '')),
+        'emi_category', COALESCE(NULLIF(trim(p_emi_category), ''), 'Other'),
+        'category_id', p_category_id,
+        'monthly_installment_paise', p_monthly_installment_paise,
+        'installment_key', p_installment_key,
+        'paid_date', p_paid_date,
+        'total_installments', p_total_installments,
+        'total_loan_paise', p_total_loan_paise,
+        'interest_rate_bps', p_interest_rate_bps,
+        'due_day', COALESCE(p_due_day, 5)
+      )::text,
+      'sha256'
+    ),
+    'hex'
+  );
+
   IF v_clean_idem IS NOT NULL THEN
     SELECT * INTO v_plan
     FROM public.emi_plans ep
     WHERE ep.user_id = v_user_id AND ep.idempotency_key = v_clean_idem;
 
     IF FOUND THEN
+      IF v_plan.idempotency_hash IS DISTINCT FROM v_req_hash THEN
+        RAISE EXCEPTION 'Idempotency key "%" already used with a different EMI plan payload', v_clean_idem
+          USING ERRCODE = '23505';
+      END IF;
+
       SELECT * INTO v_inst
       FROM public.emi_installments ei
       WHERE ei.emi_plan_id = v_plan.id
@@ -585,10 +715,13 @@ BEGIN
     END IF;
   END IF;
 
+  PERFORM set_config('app.emi_rpc_context', 'true', true);
+
   INSERT INTO public.emi_plans (
     user_id, category_id, category_type, name, emi_category,
     monthly_installment_paise, total_installments, total_loan_paise,
-    interest_rate_bps, start_date, due_day, status, idempotency_key
+    interest_rate_bps, start_date, due_day, status,
+    next_installment_number, idempotency_key, idempotency_hash
   )
   VALUES (
     v_user_id,
@@ -603,9 +736,13 @@ BEGIN
     p_paid_date,
     COALESCE(p_due_day, 5),
     'active',
-    v_clean_idem
+    1,
+    v_clean_idem,
+    v_req_hash
   )
   RETURNING * INTO v_plan;
+
+  PERFORM set_config('app.emi_rpc_context', v_prev_ctx, true);
 
   v_pay_result := public.record_emi_payment(
     v_plan.id,
@@ -618,6 +755,9 @@ BEGIN
   );
 
   RETURN v_pay_result;
+EXCEPTION WHEN OTHERS THEN
+  PERFORM set_config('app.emi_rpc_context', v_prev_ctx, true);
+  RAISE;
 END;
 $$;
 
@@ -625,7 +765,7 @@ REVOKE ALL ON FUNCTION public.create_emi_and_record_first_payment(TEXT, TEXT, UU
 GRANT EXECUTE ON FUNCTION public.create_emi_and_record_first_payment(TEXT, TEXT, UUID, BIGINT, TEXT, DATE, INTEGER, BIGINT, INTEGER, SMALLINT, TEXT, public.payment_method_enum, TEXT) TO authenticated;
 
 -- ----------------------------------------------------------------------------
--- 10. RPC: Atomic Update EMI Payment (Keeps transaction & installment synced)
+-- 11. RPC: Atomic Update EMI Payment (Syncs transactions & emi_installments)
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.update_emi_payment(
   p_installment_id UUID,
@@ -651,7 +791,7 @@ DECLARE
   v_prev_ctx TEXT := COALESCE(current_setting('app.emi_rpc_context', true), 'false');
 BEGIN
   IF v_user_id IS NULL THEN
-    RAISE EXCEPTION 'Authentication required';
+    RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501';
   END IF;
 
   SELECT * INTO v_inst
@@ -674,7 +814,7 @@ BEGIN
 
   v_next_amount := COALESCE(p_amount_paise, v_inst.amount_paise);
   IF v_next_amount <= 0 THEN
-    RAISE EXCEPTION 'Payment amount must be positive';
+    RAISE EXCEPTION 'Payment amount must be positive' USING ERRCODE = '23514';
   END IF;
 
   v_next_date := COALESCE(p_paid_date, v_inst.paid_date);
@@ -712,6 +852,9 @@ BEGIN
     'transaction', to_jsonb(v_tx),
     'installment', to_jsonb(v_inst)
   );
+EXCEPTION WHEN OTHERS THEN
+  PERFORM set_config('app.emi_rpc_context', v_prev_ctx, true);
+  RAISE;
 END;
 $$;
 
@@ -719,7 +862,7 @@ REVOKE ALL ON FUNCTION public.update_emi_payment(UUID, BIGINT, DATE, TEXT, publi
 GRANT EXECUTE ON FUNCTION public.update_emi_payment(UUID, BIGINT, DATE, TEXT, public.payment_method_enum) TO authenticated;
 
 -- ----------------------------------------------------------------------------
--- 11. RPC: Atomic Reverse EMI Payment (Removes installment + paired tx, restores plan status)
+-- 12. RPC: Atomic Reverse EMI Payment (Preserves permanent monotonic next_installment_number)
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.reverse_emi_payment(
   p_installment_id UUID DEFAULT NULL,
@@ -738,7 +881,7 @@ DECLARE
   v_prev_ctx TEXT := COALESCE(current_setting('app.emi_rpc_context', true), 'false');
 BEGIN
   IF v_user_id IS NULL THEN
-    RAISE EXCEPTION 'Authentication required';
+    RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501';
   END IF;
 
   IF p_installment_id IS NULL AND p_transaction_id IS NULL THEN
@@ -765,7 +908,6 @@ BEGIN
 
   PERFORM set_config('app.emi_rpc_context', 'true', true);
 
-  -- Delete installment first, then transaction (deferred FK checks consistency on commit)
   DELETE FROM public.emi_installments ei WHERE ei.id = v_inst.id;
   DELETE FROM public.transactions t WHERE t.id = v_inst.transaction_id AND t.user_id = v_user_id;
 
@@ -789,6 +931,9 @@ BEGIN
     'emi_plan', to_jsonb(v_plan),
     'remaining_paid_count', v_remaining_count
   );
+EXCEPTION WHEN OTHERS THEN
+  PERFORM set_config('app.emi_rpc_context', v_prev_ctx, true);
+  RAISE;
 END;
 $$;
 
@@ -796,7 +941,7 @@ REVOKE ALL ON FUNCTION public.reverse_emi_payment(UUID, UUID) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.reverse_emi_payment(UUID, UUID) TO authenticated;
 
 -- ----------------------------------------------------------------------------
--- 12. RPC: Archive EMI Plan (Preserves all historical transactions & installments)
+-- 13. RPC: Archive EMI Plan (Preserves historical transactions & installments)
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.archive_emi_plan(
   p_emi_plan_id UUID
@@ -811,7 +956,7 @@ DECLARE
   v_plan public.emi_plans%ROWTYPE;
 BEGIN
   IF v_user_id IS NULL THEN
-    RAISE EXCEPTION 'Authentication required';
+    RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501';
   END IF;
 
   UPDATE public.emi_plans ep
@@ -831,12 +976,13 @@ REVOKE ALL ON FUNCTION public.archive_emi_plan(UUID) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.archive_emi_plan(UUID) TO authenticated;
 
 -- ----------------------------------------------------------------------------
--- 13. RPC: Import Legacy Local Data (`fintrack_local_data_v2`) — Retry-Safe & Verified
+-- 14. RPC: Import Legacy Local Data (`fintrack_local_data_v2`)
+-- Retry-safe, payload-hash verified, preserves existing cloud data & pending/transfer flags
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.import_legacy_financial_data(
   p_payload JSONB,
   p_idempotency_key TEXT,
-  p_replace_opening_balance BOOLEAN DEFAULT true
+  p_replace_opening_balance BOOLEAN DEFAULT false
 )
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -847,6 +993,7 @@ DECLARE
   v_user_id UUID := auth.uid();
   v_profile public.profiles%ROWTYPE;
   v_clean_idem TEXT := NULLIF(trim(COALESCE(p_idempotency_key, '')), '');
+  v_payload_hash TEXT;
   v_cat JSONB;
   v_emi JSONB;
   v_tx JSONB;
@@ -864,8 +1011,12 @@ DECLARE
   v_type TEXT;
   v_group TEXT;
   v_pm public.payment_method_enum;
+  v_tx_status TEXT;
+  v_is_transfer BOOLEAN;
   v_inst_key TEXT;
   v_next_num INTEGER;
+  v_amount BIGINT;
+  v_tx_date DATE;
   v_cnt_cat INTEGER := 0;
   v_cnt_emi INTEGER := 0;
   v_cnt_tx INTEGER := 0;
@@ -876,11 +1027,17 @@ DECLARE
   v_prev_ctx TEXT := COALESCE(current_setting('app.emi_rpc_context', true), 'false');
 BEGIN
   IF v_user_id IS NULL THEN
-    RAISE EXCEPTION 'Authentication required';
+    RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501';
   END IF;
   IF v_clean_idem IS NULL THEN
     RAISE EXCEPTION 'p_idempotency_key is required for retry-safe migration';
   END IF;
+  IF p_payload IS NULL OR jsonb_typeof(p_payload) <> 'object' OR jsonb_typeof(p_payload -> 'transactions') <> 'array' THEN
+    RAISE EXCEPTION 'Invalid legacy backup payload: expected JSON object with transactions array'
+      USING ERRCODE = '22023';
+  END IF;
+
+  v_payload_hash := encode(digest(p_payload::text, 'sha256'), 'hex');
 
   PERFORM public.initialize_user_profile();
 
@@ -889,7 +1046,11 @@ BEGIN
   WHERE p.id = v_user_id
   FOR UPDATE;
 
-  IF v_profile.last_legacy_import_key = v_clean_idem AND v_profile.last_legacy_import_summary IS NOT NULL THEN
+  IF v_profile.last_legacy_import_key = v_clean_idem THEN
+    IF v_profile.last_legacy_import_hash IS DISTINCT FROM v_payload_hash THEN
+      RAISE EXCEPTION 'Idempotency key "%" already used with a different migration payload', v_clean_idem
+        USING ERRCODE = '23505';
+    END IF;
     RETURN jsonb_build_object(
       'idempotent_replay', true,
       'summary', v_profile.last_legacy_import_summary
@@ -898,14 +1059,16 @@ BEGIN
 
   PERFORM set_config('app.emi_rpc_context', 'true', true);
 
-  -- Optional opening balance & display name preservation
-  IF p_replace_opening_balance AND (p_payload -> 'user') IS NOT NULL THEN
+  -- Protect existing non-zero cloud opening balance unless caller explicitly requests overwrite
+  IF (p_payload -> 'user') IS NOT NULL THEN
     UPDATE public.profiles p
     SET
-      initial_opening_balance_paise = COALESCE(
-        NULLIF(p_payload -> 'user' ->> 'initialOpeningBalancePaise', '')::BIGINT,
-        p.initial_opening_balance_paise
-      ),
+      initial_opening_balance_paise = CASE
+        WHEN (p_replace_opening_balance OR p.initial_opening_balance_paise = 0)
+             AND NULLIF(p_payload -> 'user' ->> 'initialOpeningBalancePaise', '') IS NOT NULL
+          THEN (p_payload -> 'user' ->> 'initialOpeningBalancePaise')::BIGINT
+        ELSE p.initial_opening_balance_paise
+      END,
       display_name = CASE
         WHEN p.display_name = 'FinTrack User'
              AND NULLIF(trim(COALESCE(p_payload -> 'user' ->> 'name', '')), '') IS NOT NULL
@@ -938,7 +1101,6 @@ BEGIN
     LIMIT 1;
 
     IF v_cat_uuid IS NULL THEN
-      -- Ensure slug uniqueness even if user has same slug under opposite type
       IF EXISTS (SELECT 1 FROM public.categories c WHERE c.user_id = v_user_id AND c.slug = v_slug) THEN
         v_slug := left(v_slug, 52) || '_' || substr(md5(random()::text), 1, 6);
       END IF;
@@ -965,46 +1127,60 @@ BEGIN
   SELECT c.id INTO v_fallback_expense_cat FROM public.categories c WHERE c.user_id = v_user_id AND c.slug = 'other_expenses' LIMIT 1;
   SELECT c.id INTO v_fallback_income_cat FROM public.categories c WHERE c.user_id = v_user_id AND c.slug = 'other_income' LIMIT 1;
 
-  -- Map / insert EMI plans
+  -- Map / insert EMI plans (reusing active plan with same name/category if migrated already)
   FOR v_emi IN SELECT * FROM jsonb_array_elements(COALESCE(p_payload -> 'emis', '[]'::jsonb)) LOOP
     v_cat_uuid := COALESCE((v_cat_map ->> (v_emi ->> 'categoryId'))::UUID, v_fallback_expense_cat);
-    -- Ensure category is expense type
     IF NOT EXISTS (SELECT 1 FROM public.categories c WHERE c.id = v_cat_uuid AND c.type = 'expense') THEN
       v_cat_uuid := v_fallback_expense_cat;
     END IF;
 
-    INSERT INTO public.emi_plans (
-      user_id, category_id, category_type, name, emi_category,
-      monthly_installment_paise, total_installments, total_loan_paise,
-      start_date, due_day, status
-    )
-    VALUES (
-      v_user_id,
-      v_cat_uuid,
-      'expense',
-      left(COALESCE(NULLIF(trim(v_emi ->> 'name'), ''), 'EMI Plan'), 100),
-      left(COALESCE(NULLIF(trim(v_emi ->> 'emiCategory'), ''), 'Other'), 40),
-      GREATEST(1, COALESCE((v_emi ->> 'monthlyInstallmentPaise')::BIGINT, 1)),
-      CASE WHEN (v_emi ->> 'totalInstallments') ~ '^[0-9]+$' AND (v_emi ->> 'totalInstallments')::INTEGER > 0
-           THEN (v_emi ->> 'totalInstallments')::INTEGER ELSE NULL END,
-      CASE WHEN (v_emi ->> 'totalLoanPaise') ~ '^[0-9]+$' AND (v_emi ->> 'totalLoanPaise')::BIGINT > 0
-           THEN (v_emi ->> 'totalLoanPaise')::BIGINT ELSE NULL END,
-      COALESCE(NULLIF(v_emi ->> 'startDate', '')::DATE, (now() AT TIME ZONE 'Asia/Kolkata')::DATE),
-      LEAST(28, GREATEST(1, COALESCE((v_emi ->> 'dueDay')::SMALLINT, 5))),
-      CASE WHEN (v_emi ->> 'status') IN ('active', 'completed', 'paused', 'archived')
-           THEN (v_emi ->> 'status') ELSE 'active' END
-    )
-    RETURNING id INTO v_emi_uuid;
+    SELECT ep.id INTO v_emi_uuid
+    FROM public.emi_plans ep
+    WHERE ep.user_id = v_user_id
+      AND lower(trim(ep.name)) = lower(trim(COALESCE(NULLIF(v_emi ->> 'name', ''), 'EMI Plan')))
+      AND ep.start_date = COALESCE(NULLIF(v_emi ->> 'startDate', '')::DATE, (now() AT TIME ZONE 'Asia/Kolkata')::DATE)
+      AND ep.monthly_installment_paise = GREATEST(1, (v_emi ->> 'monthlyInstallmentPaise')::BIGINT)
+    LIMIT 1;
+
+    IF v_emi_uuid IS NULL THEN
+      INSERT INTO public.emi_plans (
+        user_id, category_id, category_type, name, emi_category,
+        monthly_installment_paise, total_installments, total_loan_paise,
+        interest_rate_bps, start_date, due_day, status, next_installment_number
+      )
+      VALUES (
+        v_user_id,
+        v_cat_uuid,
+        'expense',
+        left(COALESCE(NULLIF(trim(v_emi ->> 'name'), ''), 'EMI Plan'), 100),
+        left(COALESCE(NULLIF(trim(v_emi ->> 'emiCategory'), ''), 'Other'), 40),
+        GREATEST(1, (v_emi ->> 'monthlyInstallmentPaise')::BIGINT),
+        CASE WHEN (v_emi ->> 'totalInstallments') ~ '^[0-9]+$' AND (v_emi ->> 'totalInstallments')::INTEGER > 0
+             THEN (v_emi ->> 'totalInstallments')::INTEGER ELSE NULL END,
+        CASE WHEN (v_emi ->> 'totalLoanPaise') ~ '^[0-9]+$' AND (v_emi ->> 'totalLoanPaise')::BIGINT > 0
+             THEN (v_emi ->> 'totalLoanPaise')::BIGINT ELSE NULL END,
+        CASE WHEN (v_emi ->> 'interestRateBps') ~ '^[0-9]+$'
+             THEN (v_emi ->> 'interestRateBps')::INTEGER ELSE NULL END,
+        COALESCE(NULLIF(v_emi ->> 'startDate', '')::DATE, (now() AT TIME ZONE 'Asia/Kolkata')::DATE),
+        LEAST(28, GREATEST(1, COALESCE((v_emi ->> 'dueDay')::SMALLINT, 5))),
+        CASE WHEN (v_emi ->> 'status') IN ('active', 'completed', 'paused', 'archived')
+             THEN (v_emi ->> 'status') ELSE 'active' END,
+        1
+      )
+      RETURNING id INTO v_emi_uuid;
+      v_cnt_emi := v_cnt_emi + 1;
+    END IF;
 
     v_emi_map := jsonb_set(v_emi_map, ARRAY[v_emi ->> 'id'], to_jsonb(v_emi_uuid::text));
-    v_cnt_emi := v_cnt_emi + 1;
   END LOOP;
 
-  -- Map / insert transactions
-  FOR v_tx IN SELECT * FROM jsonb_array_elements(COALESCE(p_payload -> 'transactions', '[]'::jsonb)) LOOP
-    IF COALESCE((v_tx ->> 'amountPaise')::BIGINT, 0) <= 0 THEN
-      CONTINUE;
+  -- Map / insert transactions (strict validation: invalid dates or non-positive amounts abort & rollback!)
+  FOR v_tx IN SELECT * FROM jsonb_array_elements(p_payload -> 'transactions') LOOP
+    v_amount := (v_tx ->> 'amountPaise')::BIGINT;
+    IF v_amount IS NULL OR v_amount <= 0 THEN
+      RAISE EXCEPTION 'Invalid transaction amountPaise in migration payload' USING ERRCODE = '23514';
     END IF;
+    v_tx_date := (v_tx ->> 'date')::DATE;
 
     v_type := CASE WHEN (v_tx ->> 'type') = 'income' THEN 'income' ELSE 'expense' END;
     v_cat_uuid := (v_cat_map ->> (v_tx ->> 'categoryId'))::UUID;
@@ -1033,6 +1209,17 @@ BEGIN
       ELSE NULL
     END;
 
+    v_tx_status := CASE
+      WHEN v_emi_uuid IS NOT NULL THEN 'completed'
+      WHEN (v_tx ->> 'status') IN ('completed', 'pending') THEN (v_tx ->> 'status')
+      ELSE 'completed'
+    END;
+
+    v_is_transfer := CASE
+      WHEN v_emi_uuid IS NOT NULL THEN false
+      ELSE COALESCE((v_tx ->> 'isInternalTransfer')::BOOLEAN, false)
+    END;
+
     BEGIN
       INSERT INTO public.transactions (
         user_id, category_id, emi_plan_id, emi_installment_key,
@@ -1045,31 +1232,37 @@ BEGIN
         v_emi_uuid,
         v_inst_key,
         v_type,
-        (v_tx ->> 'amountPaise')::BIGINT,
-        (v_tx ->> 'date')::DATE,
+        v_amount,
+        v_tx_date,
         NULLIF(left(trim(COALESCE(v_tx ->> 'note', '')), 160), ''),
         v_pm,
-        'completed',
-        CASE WHEN v_emi_uuid IS NOT NULL THEN false ELSE COALESCE((v_tx ->> 'isInternalTransfer')::BOOLEAN, false) END
+        v_tx_status,
+        v_is_transfer
       )
       RETURNING id INTO v_tx_uuid;
 
       v_tx_map := jsonb_set(v_tx_map, ARRAY[v_tx ->> 'id'], to_jsonb(v_tx_uuid::text));
       v_cnt_tx := v_cnt_tx + 1;
-      IF COALESCE((v_tx ->> 'isInternalTransfer')::BOOLEAN, false) = false THEN
+      IF v_tx_status = 'completed' AND NOT v_is_transfer THEN
         IF v_type = 'income' THEN
-          v_income_total := v_income_total + (v_tx ->> 'amountPaise')::BIGINT;
+          v_income_total := v_income_total + v_amount;
         ELSE
-          v_expense_total := v_expense_total + (v_tx ->> 'amountPaise')::BIGINT;
+          v_expense_total := v_expense_total + v_amount;
         END IF;
       END IF;
     EXCEPTION WHEN unique_violation THEN
-      -- Duplicate EMI installment key in legacy state: skip duplicate safely
-      CONTINUE;
+      -- Existing/duplicate EMI installment key: link existing tx id cleanly without duplicating
+      SELECT t.id INTO v_tx_uuid
+      FROM public.transactions t
+      WHERE t.emi_plan_id = v_emi_uuid AND t.emi_installment_key = v_inst_key
+      LIMIT 1;
+      IF v_tx_uuid IS NOT NULL THEN
+        v_tx_map := jsonb_set(v_tx_map, ARRAY[v_tx ->> 'id'], to_jsonb(v_tx_uuid::text));
+      END IF;
     END;
   END LOOP;
 
-  -- Map / insert EMI installment records linked 1:1 to imported transactions
+  -- Map / insert normalized EMI installment records linked 1:1 with imported transactions
   FOR v_emi IN SELECT * FROM jsonb_array_elements(COALESCE(p_payload -> 'emis', '[]'::jsonb)) LOOP
     v_emi_uuid := (v_emi_map ->> (v_emi ->> 'id'))::UUID;
     IF v_emi_uuid IS NULL THEN CONTINUE; END IF;
@@ -1083,17 +1276,15 @@ BEGIN
 
       v_tx_uuid := (v_tx_map ->> (v_pay ->> 'transactionId'))::UUID;
       IF v_tx_uuid IS NULL THEN
-        -- Fallback lookup in case transaction existed with matching (emi_plan_id, installment_key)
         SELECT t.id INTO v_tx_uuid
         FROM public.transactions t
         WHERE t.emi_plan_id = v_emi_uuid AND t.emi_installment_key = v_inst_key
         LIMIT 1;
       END IF;
 
-      -- Only record installment if a valid transaction exists and consistency matches
       IF v_tx_uuid IS NOT NULL THEN
-        SELECT COALESCE(MAX(ei.installment_number), 0) + 1 INTO v_next_num
-        FROM public.emi_installments ei WHERE ei.emi_plan_id = v_emi_uuid;
+        SELECT ep.next_installment_number INTO v_next_num
+        FROM public.emi_plans ep WHERE ep.id = v_emi_uuid FOR UPDATE;
 
         INSERT INTO public.emi_installments (
           user_id, emi_plan_id, transaction_id, installment_key, installment_number,
@@ -1108,6 +1299,9 @@ BEGIN
         ON CONFLICT (emi_plan_id, installment_key) DO NOTHING;
 
         IF FOUND THEN
+          UPDATE public.emi_plans ep
+          SET next_installment_number = ep.next_installment_number + 1
+          WHERE ep.id = v_emi_uuid;
           v_cnt_inst := v_cnt_inst + 1;
         END IF;
       END IF;
@@ -1126,6 +1320,7 @@ BEGIN
   UPDATE public.profiles p
   SET
     last_legacy_import_key = v_clean_idem,
+    last_legacy_import_hash = v_payload_hash,
     last_legacy_import_summary = v_summary
   WHERE p.id = v_user_id;
 
@@ -1135,6 +1330,9 @@ BEGIN
     'idempotent_replay', false,
     'summary', v_summary
   );
+EXCEPTION WHEN OTHERS THEN
+  PERFORM set_config('app.emi_rpc_context', v_prev_ctx, true);
+  RAISE;
 END;
 $$;
 
@@ -1142,7 +1340,7 @@ REVOKE ALL ON FUNCTION public.import_legacy_financial_data(JSONB, TEXT, BOOLEAN)
 GRANT EXECUTE ON FUNCTION public.import_legacy_financial_data(JSONB, TEXT, BOOLEAN) TO authenticated;
 
 -- ----------------------------------------------------------------------------
--- 14. RPC: Clear User Financial Data (Atomic, Order-Safe, Optional Default Reseed)
+-- 15. RPC: Clear User Financial Data (Atomic, Order-Safe, Optional Default Reseed)
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.clear_user_financial_data(
   p_reseed_defaults BOOLEAN DEFAULT true
@@ -1161,12 +1359,11 @@ DECLARE
   v_prev_ctx TEXT := COALESCE(current_setting('app.emi_rpc_context', true), 'false');
 BEGIN
   IF v_user_id IS NULL THEN
-    RAISE EXCEPTION 'Authentication required';
+    RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501';
   END IF;
 
   PERFORM set_config('app.emi_rpc_context', 'true', true);
 
-  -- Delete in strict child-to-parent order respecting ON DELETE RESTRICT FKs
   DELETE FROM public.emi_installments ei WHERE ei.user_id = v_user_id;
   GET DIAGNOSTICS v_deleted_inst = ROW_COUNT;
 
@@ -1183,6 +1380,7 @@ BEGIN
   SET
     initial_opening_balance_paise = 0,
     last_legacy_import_key = NULL,
+    last_legacy_import_hash = NULL,
     last_legacy_import_summary = NULL
   WHERE p.id = v_user_id;
 
@@ -1199,6 +1397,9 @@ BEGIN
     'deleted_categories', v_deleted_cat,
     'defaults_reseeded', p_reseed_defaults
   );
+EXCEPTION WHEN OTHERS THEN
+  PERFORM set_config('app.emi_rpc_context', v_prev_ctx, true);
+  RAISE;
 END;
 $$;
 
