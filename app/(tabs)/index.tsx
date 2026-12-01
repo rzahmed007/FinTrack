@@ -10,29 +10,19 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import {
-  AlertTriangle,
   ArrowDownLeft,
-  ArrowRight,
   ArrowUpRight,
   BarChart3,
   CalendarClock,
-  CheckCircle2,
   ChevronRight,
   Eye,
   EyeOff,
   HeartHandshake,
   Search,
-  ShieldCheck,
   Wallet,
 } from 'lucide-react-native';
-import { ChartCard } from '@/components/charts/ChartCard';
-import {
-  CategoryBreakdownChart,
-  SpendingTrendChart,
-} from '@/components/charts/MonochromeCharts';
 import { MonthSelector } from '@/components/finance/MonthSelector';
 import { TransactionCard } from '@/components/finance/TransactionCard';
-import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { SkeletonLoader } from '@/components/ui/SkeletonLoader';
@@ -43,7 +33,6 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { hapticLight } from '@/lib/haptics';
 import { FONTS } from '@/lib/theme';
 import { formatINR } from '@/utils/currency';
-import { formatMonthYear } from '@/utils/date';
 
 function getISTGreeting(): string {
   try {
@@ -77,9 +66,6 @@ export default function DashboardScreen() {
     summary,
     monthTransactions,
     categories,
-    budgetConfig,
-    expenseBreakdown,
-    dailySpendingSeries,
     openQuickAdd,
   } = useFinance();
 
@@ -87,31 +73,6 @@ export default function DashboardScreen() {
     () => new Map(categories.map((c) => [c.id, c])),
     [categories],
   );
-
-  const monthLabel = formatMonthYear(
-    selectedMonthYear.year,
-    selectedMonthYear.month,
-  );
-
-  const upcomingFixedPayments = useMemo(() => {
-    const paidByCategory = new Map<string, number>();
-    for (const tx of monthTransactions) {
-      if (tx.type === 'expense') {
-        paidByCategory.set(
-          tx.categoryId,
-          (paidByCategory.get(tx.categoryId) ?? 0) + tx.amountPaise,
-        );
-      }
-    }
-
-    return budgetConfig.plannedFixedPayments
-      .filter((fp) => fp.active)
-      .map((fp) => {
-        const paidPaise = paidByCategory.get(fp.categoryId) ?? 0;
-        const isPaid = paidPaise >= fp.amountPaise;
-        return { ...fp, paidPaise, isPaid };
-      });
-  }, [budgetConfig.plannedFixedPayments, monthTransactions]);
 
   const recentTransactions = useMemo(
     () => monthTransactions.slice(0, 5),
@@ -620,70 +581,6 @@ export default function DashboardScreen() {
               </TouchableOpacity>
             </View>
 
-            {/* Overspending Alert Banner (only when personal budget exceeded) */}
-            {summary.isPersonalBudgetOverspent && (
-              <View
-                style={{
-                  borderRadius: 24,
-                  borderWidth: 1,
-                  borderStyle: 'dashed',
-                  borderColor: colors.text,
-                  backgroundColor: colors.stripeTint,
-                  padding: 16,
-                  gap: 12,
-                }}
-              >
-                <View
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'flex-start',
-                    gap: 10,
-                  }}
-                >
-                  <AlertTriangle size={18} color={colors.text} />
-                  <View style={{ flex: 1, gap: 4 }}>
-                    <Text
-                      style={{
-                        fontFamily: FONTS.bold,
-                        fontSize: 14,
-                        color: colors.text,
-                      }}
-                    >
-                      Personal budget exceeded by{' '}
-                      {formatINR(summary.overspentPaise, {
-                        hideValue: hideBalances,
-                      })}
-                    </Text>
-                    <Text
-                      style={{
-                        fontFamily: FONTS.regular,
-                        fontSize: 12,
-                        color: colors.textSecondary,
-                      }}
-                    >
-                      Variable spending is{' '}
-                      {formatINR(summary.variableExpensesPaise, {
-                        hideValue: hideBalances,
-                      })}{' '}
-                      of{' '}
-                      {formatINR(summary.plannedPersonalBudgetPaise, {
-                        hideValue: hideBalances,
-                      })}
-                      .
-                    </Text>
-                  </View>
-                </View>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onPress={() => router.push('/(tabs)/budget')}
-                  fullWidth
-                >
-                  Inspect Budget
-                </Button>
-              </View>
-            )}
-
             {/* FinTrack Core Highlights: Extra from Parents & Safe Daily Allowance */}
             <View style={{ flexDirection: 'row', gap: 12 }}>
               <TouchableOpacity
@@ -866,243 +763,6 @@ export default function DashboardScreen() {
                 </View>
               )}
             </View>
-
-            {/* Fixed Commitments Tracker */}
-            <View
-              style={{
-                borderRadius: 24,
-                borderWidth: 1,
-                borderColor: colors.border,
-                backgroundColor: colors.card,
-                padding: 18,
-                gap: 14,
-              }}
-            >
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                }}
-              >
-                <View style={{ flex: 1 }}>
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: 6,
-                    }}
-                  >
-                    <ShieldCheck size={16} color={colors.text} />
-                    <Text
-                      style={{
-                        fontFamily: FONTS.bold,
-                        fontSize: 16,
-                        color: colors.text,
-                      }}
-                    >
-                      Fixed Commitments
-                    </Text>
-                  </View>
-                  <Text
-                    style={{
-                      fontFamily: FONTS.regular,
-                      fontSize: 12,
-                      color: colors.textSecondary,
-                    }}
-                  >
-                    Planned vs actual recorded payments • {monthLabel}
-                  </Text>
-                </View>
-                <TouchableOpacity
-                  activeOpacity={0.7}
-                  onPress={() => router.push('/(tabs)/budget')}
-                >
-                  <Text
-                    style={{
-                      fontFamily: FONTS.semibold,
-                      fontSize: 12,
-                      color: colors.textSecondary,
-                    }}
-                  >
-                    Configure
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              {upcomingFixedPayments.length === 0 ? (
-                <EmptyState
-                  title="No fixed commitments set"
-                  description="Configure planned fixed payments in Monthly Budget to track due items here."
-                  action={
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onPress={() => router.push('/(tabs)/budget')}
-                    >
-                      Configure Budget
-                    </Button>
-                  }
-                />
-              ) : (
-                <View style={{ gap: 10 }}>
-                  {upcomingFixedPayments.map((fp) => (
-                    <View
-                      key={fp.id}
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 10,
-                        borderRadius: 18,
-                        borderWidth: 1,
-                        borderColor: colors.border,
-                        backgroundColor: colors.surface,
-                        paddingHorizontal: 14,
-                        paddingVertical: 12,
-                      }}
-                    >
-                      <View style={{ flex: 1, gap: 4 }}>
-                        <View
-                          style={{
-                            flexDirection: 'row',
-                            flexWrap: 'wrap',
-                            alignItems: 'center',
-                            gap: 8,
-                          }}
-                        >
-                          <Text
-                            style={{
-                              fontFamily: FONTS.bold,
-                              fontSize: 14,
-                              color: colors.text,
-                            }}
-                          >
-                            {fp.label}
-                          </Text>
-                          {fp.isPaid ? (
-                            <Badge
-                              variant="default"
-                              icon={
-                                <CheckCircle2 size={11} color={colors.text} />
-                              }
-                            >
-                              Paid
-                            </Badge>
-                          ) : (
-                            <Badge
-                              variant="striped"
-                              icon={
-                                <CalendarClock size={11} color={colors.text} />
-                              }
-                            >
-                              Due {fp.dueDay}th
-                            </Badge>
-                          )}
-                        </View>
-                        <Text
-                          style={{
-                            fontFamily: FONTS.regular,
-                            fontSize: 12,
-                            color: colors.textSecondary,
-                            fontVariant: ['tabular-nums'],
-                          }}
-                        >
-                          Planned:{' '}
-                          {formatINR(fp.amountPaise, {
-                            hideValue: hideBalances,
-                          })}
-                        </Text>
-                      </View>
-
-                      {!fp.isPaid && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onPress={() => {
-                            if (fp.categoryId === 'ac_emi') {
-                              router.push('/emi');
-                            } else {
-                              openQuickAdd({
-                                type: 'expense',
-                                categoryId: fp.categoryId,
-                              });
-                            }
-                          }}
-                        >
-                          Record
-                        </Button>
-                      )}
-                    </View>
-                  ))}
-                </View>
-              )}
-            </View>
-
-            {/* Spending Trend Chart */}
-            <ChartCard
-              title="Monthly Spending Trend"
-              subtitle={`Daily expenses across ${monthLabel}`}
-              rightSlot={
-                <TouchableOpacity
-                  activeOpacity={0.7}
-                  onPress={() => router.push('/reports')}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
-                >
-                  <Text
-                    style={{
-                      fontFamily: FONTS.semibold,
-                      fontSize: 12,
-                      color: colors.textSecondary,
-                    }}
-                  >
-                    Reports
-                  </Text>
-                  <ArrowRight size={14} color={colors.textSecondary} />
-                </TouchableOpacity>
-              }
-            >
-              <SpendingTrendChart
-                data={dailySpendingSeries}
-                hideBalances={hideBalances}
-              />
-            </ChartCard>
-
-            {/* Category Breakdown Chart */}
-            <ChartCard
-              title="Category Expense Share"
-              subtitle="Actual expenses recorded this month"
-              rightSlot={
-                <TouchableOpacity
-                  activeOpacity={0.7}
-                  onPress={() => router.push('/expenses')}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
-                >
-                  <Text
-                    style={{
-                      fontFamily: FONTS.semibold,
-                      fontSize: 12,
-                      color: colors.textSecondary,
-                    }}
-                  >
-                    Expenses
-                  </Text>
-                  <ArrowRight size={14} color={colors.textSecondary} />
-                </TouchableOpacity>
-              }
-            >
-              {expenseBreakdown.length === 0 ? (
-                <EmptyState
-                  title="No expenses recorded"
-                  description={`Add an expense for ${monthLabel} to view category shares.`}
-                />
-              ) : (
-                <CategoryBreakdownChart
-                  items={expenseBreakdown}
-                  hideBalances={hideBalances}
-                />
-              )}
-            </ChartCard>
           </>
         )}
       </ScrollView>
