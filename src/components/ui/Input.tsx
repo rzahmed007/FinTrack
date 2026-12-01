@@ -1,79 +1,120 @@
-import * as React from 'react';
-import { cn } from '@/lib/utils';
+import { useState } from 'react';
+import {
+  Text,
+  TextInput,
+  View,
+  type TextInputProps,
+  type ViewStyle,
+} from 'react-native';
+import { useTheme } from '@/contexts/ThemeContext';
+import { FONTS } from '@/lib/theme';
 
-export interface InputProps
-  extends React.InputHTMLAttributes<HTMLInputElement> {
+export interface InputProps extends TextInputProps {
   label?: string;
   error?: string;
   hint?: string;
   leftAdornment?: React.ReactNode;
   rightAdornment?: React.ReactNode;
+  containerStyle?: ViewStyle;
 }
 
-export const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  (
-    {
-      className,
-      label,
-      error,
-      hint,
-      leftAdornment,
-      rightAdornment,
-      id,
-      ...props
-    },
-    ref,
-  ) => {
-    const generatedId = React.useId();
-    const inputId = id ?? generatedId;
+export function Input({
+  label,
+  error,
+  hint,
+  leftAdornment,
+  rightAdornment,
+  containerStyle,
+  style,
+  multiline,
+  onFocus,
+  onBlur,
+  ...props
+}: InputProps) {
+  const { colors } = useTheme();
+  const [focused, setFocused] = useState(false);
 
-    return (
-      <div className="w-full space-y-1.5">
-        {label && (
-          <label
-            htmlFor={inputId}
-            className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-          >
-            {label}
-          </label>
-        )}
-        <div className="relative flex items-center">
-          {leftAdornment && (
-            <span className="pointer-events-none absolute left-3.5 text-muted-foreground">
-              {leftAdornment}
-            </span>
-          )}
-          <input
-            ref={ref}
-            id={inputId}
-            className={cn(
-              'w-full min-h-[44px] rounded-2xl border bg-surface px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/70',
-              'transition-colors duration-150',
-              'focus:outline-none focus:ring-2 focus:ring-foreground focus:border-transparent',
-              'disabled:opacity-50 disabled:cursor-not-allowed',
-              leftAdornment && 'pl-10',
-              rightAdornment && 'pr-11',
-              error ? 'border-foreground ring-1 ring-foreground' : 'border-border',
-              className,
-            )}
-            {...props}
-          />
-          {rightAdornment && (
-            <div className="absolute right-2 flex items-center">
-              {rightAdornment}
-            </div>
-          )}
-        </div>
-        {error ? (
-          <p className="text-xs font-medium text-foreground" role="alert">
-            {error}
-          </p>
-        ) : hint ? (
-          <p className="text-xs text-muted-foreground">{hint}</p>
-        ) : null}
-      </div>
-    );
-  },
-);
-
-Input.displayName = 'Input';
+  return (
+    <View style={[{ width: '100%', gap: 6 }, containerStyle]}>
+      {label && (
+        <Text
+          style={{
+            fontFamily: FONTS.semibold,
+            fontSize: 11,
+            letterSpacing: 0.8,
+            textTransform: 'uppercase',
+            color: colors.textSecondary,
+          }}
+        >
+          {label}
+        </Text>
+      )}
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: multiline ? 'flex-start' : 'center',
+          minHeight: multiline ? 96 : 46,
+          borderRadius: 16,
+          borderWidth: focused || error ? 1.5 : 1,
+          borderColor: error
+            ? colors.text
+            : focused
+              ? colors.text
+              : colors.border,
+          backgroundColor: colors.card,
+          paddingHorizontal: 14,
+          paddingVertical: multiline ? 10 : 0,
+          gap: 10,
+        }}
+      >
+        {leftAdornment && <View>{leftAdornment}</View>}
+        <TextInput
+          placeholderTextColor={colors.textSecondary}
+          multiline={multiline}
+          onFocus={(e) => {
+            setFocused(true);
+            onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            onBlur?.(e);
+          }}
+          style={[
+            {
+              flex: 1,
+              fontFamily: FONTS.medium,
+              fontSize: 14,
+              color: colors.text,
+              paddingVertical: multiline ? 0 : 10,
+              textAlignVertical: multiline ? 'top' : 'center',
+            },
+            style,
+          ]}
+          {...props}
+        />
+        {rightAdornment && <View>{rightAdornment}</View>}
+      </View>
+      {error ? (
+        <Text
+          style={{
+            fontFamily: FONTS.medium,
+            fontSize: 12,
+            color: colors.text,
+          }}
+        >
+          {error}
+        </Text>
+      ) : hint ? (
+        <Text
+          style={{
+            fontFamily: FONTS.regular,
+            fontSize: 12,
+            color: colors.textSecondary,
+          }}
+        >
+          {hint}
+        </Text>
+      ) : null}
+    </View>
+  );
+}

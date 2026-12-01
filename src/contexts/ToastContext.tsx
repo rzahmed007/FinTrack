@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useState } from 'react';
+import { hapticError, hapticSuccess, hapticWarning } from '@/lib/haptics';
 import { generateId } from '@/lib/utils';
 
 export type ToastVariant = 'success' | 'info' | 'warning' | 'error';
@@ -25,16 +26,17 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const showToast = useCallback(
-    (toast: Omit<ToastItem, 'id'>) => {
-      const id = generateId('toast');
-      setToasts((prev) => [...prev.slice(-3), { ...toast, id }]);
-      setTimeout(() => {
-        setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 3600);
-    },
-    [],
-  );
+  const showToast = useCallback((toast: Omit<ToastItem, 'id'>) => {
+    const id = generateId('toast');
+    if (toast.variant === 'success') void hapticSuccess();
+    else if (toast.variant === 'error') void hapticError();
+    else if (toast.variant === 'warning') void hapticWarning();
+
+    setToasts((prev) => [...prev.slice(-2), { ...toast, id }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3400);
+  }, []);
 
   return (
     <ToastContext.Provider value={{ toasts, showToast, dismissToast }}>

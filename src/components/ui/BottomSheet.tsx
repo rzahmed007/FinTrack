@@ -1,7 +1,17 @@
-import React, { useEffect } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { X } from 'lucide-react';
-import { Button } from '@/components/ui/Button';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from 'react-native';
+import Animated, { FadeIn, SlideInDown } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { X } from 'lucide-react-native';
+import { useTheme } from '@/contexts/ThemeContext';
+import { FONTS } from '@/lib/theme';
 
 export interface BottomSheetProps {
   open: boolean;
@@ -18,71 +28,131 @@ export function BottomSheet({
   description,
   children,
 }: BottomSheetProps) {
-  const prefersReduced = useReducedMotion();
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
 
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+  if (!open) return null;
 
   return (
-    <AnimatePresence>
-      {open && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center"
-          role="dialog"
-          aria-modal="true"
-          aria-label={title}
+    <Modal
+      visible={open}
+      transparent
+      animationType="none"
+      statusBarTranslucent
+      onRequestClose={onClose}
+    >
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={{ flex: 1, justifyContent: 'flex-end' }}
+      >
+        <Animated.View
+          entering={FadeIn.duration(180)}
+          style={{
+            position: 'absolute',
+            top: 0,
+            right: 0,
+            bottom: 0,
+            left: 0,
+            backgroundColor: 'rgba(0,0,0,0.55)',
+          }}
         >
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: prefersReduced ? 0 : 0.18 }}
-            onClick={onClose}
-            className="fixed inset-0 bg-black/55 backdrop-blur-[2px]"
-          />
-          <motion.div
-            initial={prefersReduced ? { y: 0 } : { y: '100%' }}
-            animate={{ y: 0 }}
-            exit={prefersReduced ? { y: 0 } : { y: '100%' }}
-            transition={{ duration: prefersReduced ? 0 : 0.25, ease: 'easeOut' }}
-            className="relative z-10 w-full rounded-t-[28px] border-t border-border bg-surface px-5 pt-3 pb-6 safe-pb shadow-elevated max-h-[92vh] overflow-y-auto"
+          <Pressable style={{ flex: 1 }} onPress={onClose} />
+        </Animated.View>
+
+        <Animated.View
+          entering={SlideInDown.duration(220)}
+          style={{
+            maxHeight: '90%',
+            borderTopLeftRadius: 28,
+            borderTopRightRadius: 28,
+            borderTopWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: colors.card,
+            paddingBottom: Math.max(insets.bottom, 16),
+          }}
+        >
+          {/* Drag Handle */}
+          <View style={{ alignItems: 'center', paddingTop: 10, paddingBottom: 6 }}>
+            <View
+              style={{
+                width: 40,
+                height: 4,
+                borderRadius: 9999,
+                backgroundColor: colors.border,
+              }}
+            />
+          </View>
+
+          {(title || description) && (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'flex-start',
+                justifyContent: 'space-between',
+                paddingHorizontal: 20,
+                paddingTop: 6,
+                paddingBottom: 14,
+                borderBottomWidth: 1,
+                borderBottomColor: colors.border,
+                gap: 12,
+              }}
+            >
+              <View style={{ flex: 1, gap: 2 }}>
+                {title && (
+                  <Text
+                    style={{
+                      fontFamily: FONTS.extrabold,
+                      fontSize: 18,
+                      color: colors.text,
+                    }}
+                  >
+                    {title}
+                  </Text>
+                )}
+                {description && (
+                  <Text
+                    style={{
+                      fontFamily: FONTS.regular,
+                      fontSize: 13,
+                      color: colors.textSecondary,
+                    }}
+                  >
+                    {description}
+                  </Text>
+                )}
+              </View>
+              <Pressable
+                onPress={onClose}
+                hitSlop={8}
+                style={{
+                  height: 36,
+                  width: 36,
+                  borderRadius: 9999,
+                  backgroundColor: colors.surface,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <X size={16} color={colors.text} />
+              </Pressable>
+            </View>
+          )}
+
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{
+              paddingHorizontal: 20,
+              paddingTop: 16,
+              paddingBottom: 12,
+            }}
           >
-            <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-border" />
-            {(title || description) && (
-              <div className="mb-4 flex items-start justify-between gap-3">
-                <div>
-                  {title && (
-                    <h2 className="text-lg font-bold tracking-tight text-foreground">
-                      {title}
-                    </h2>
-                  )}
-                  {description && (
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {description}
-                    </p>
-                  )}
-                </div>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={onClose}
-                  aria-label="Close sheet"
-                  className="-mr-2 -mt-1"
-                >
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-            )}
             {children}
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+          </ScrollView>
+        </Animated.View>
+      </KeyboardAvoidingView>
+    </Modal>
   );
 }

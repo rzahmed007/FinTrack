@@ -1,6 +1,10 @@
-import * as React from 'react';
-import { ChevronDown } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { useState } from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Check, ChevronDown } from 'lucide-react-native';
+import { BottomSheet } from '@/components/ui/BottomSheet';
+import { useTheme } from '@/contexts/ThemeContext';
+import { hapticLight, hapticSelection } from '@/lib/haptics';
+import { FONTS } from '@/lib/theme';
 
 export interface SelectOption {
   value: string;
@@ -8,61 +12,138 @@ export interface SelectOption {
   disabled?: boolean;
 }
 
-export interface SelectProps
-  extends React.SelectHTMLAttributes<HTMLSelectElement> {
+export interface SelectProps {
   label?: string;
-  error?: string;
+  value: string;
+  onChange: (value: string) => void;
   options: SelectOption[];
+  error?: string;
+  placeholder?: string;
 }
 
-export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
-  ({ className, label, error, options, id, ...props }, ref) => {
-    const generatedId = React.useId();
-    const selectId = id ?? generatedId;
+export function Select({
+  label,
+  value,
+  onChange,
+  options,
+  error,
+  placeholder = 'Select an option',
+}: SelectProps) {
+  const { colors } = useTheme();
+  const [open, setOpen] = useState(false);
 
-    return (
-      <div className="w-full space-y-1.5">
-        {label && (
-          <label
-            htmlFor={selectId}
-            className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-          >
-            {label}
-          </label>
-        )}
-        <div className="relative">
-          <select
-            ref={ref}
-            id={selectId}
-            className={cn(
-              'w-full min-h-[44px] appearance-none rounded-2xl border bg-surface pl-4 pr-10 py-2.5 text-sm font-medium text-foreground',
-              'transition-colors duration-150',
-              'focus:outline-none focus:ring-2 focus:ring-foreground focus:border-transparent',
-              'disabled:opacity-50 disabled:cursor-not-allowed',
-              error ? 'border-foreground ring-1 ring-foreground' : 'border-border',
-              className,
-            )}
-            {...props}
-          >
-            {options.map((opt) => (
-              <option key={opt.value} value={opt.value} disabled={opt.disabled}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-          <ChevronDown
-            className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden="true"
-          />
-        </div>
-        {error && (
-          <p className="text-xs font-medium text-foreground" role="alert">
-            {error}
-          </p>
-        )}
-      </div>
-    );
-  },
-);
+  const selected = options.find((o) => o.value === value);
 
-Select.displayName = 'Select';
+  return (
+    <View style={{ width: '100%', gap: 6 }}>
+      {label && (
+        <Text
+          style={{
+            fontFamily: FONTS.semibold,
+            fontSize: 11,
+            letterSpacing: 0.8,
+            textTransform: 'uppercase',
+            color: colors.textSecondary,
+          }}
+        >
+          {label}
+        </Text>
+      )}
+      <Pressable
+        onPress={() => {
+          void hapticLight();
+          setOpen(true);
+        }}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          minHeight: 46,
+          borderRadius: 16,
+          borderWidth: 1,
+          borderColor: error ? colors.text : colors.border,
+          backgroundColor: colors.card,
+          paddingHorizontal: 14,
+          gap: 10,
+        }}
+      >
+        <Text
+          numberOfLines={1}
+          style={{
+            flex: 1,
+            fontFamily: FONTS.medium,
+            fontSize: 14,
+            color: selected ? colors.text : colors.textSecondary,
+          }}
+        >
+          {selected?.label ?? placeholder}
+        </Text>
+        <ChevronDown size={16} color={colors.textSecondary} />
+      </Pressable>
+
+      {error && (
+        <Text
+          style={{
+            fontFamily: FONTS.medium,
+            fontSize: 12,
+            color: colors.text,
+          }}
+        >
+          {error}
+        </Text>
+      )}
+
+      <BottomSheet
+        open={open}
+        onClose={() => setOpen(false)}
+        title={label ?? 'Select Option'}
+      >
+        <ScrollView
+          style={{ maxHeight: 360 }}
+          contentContainerStyle={{ gap: 8, paddingBottom: 12 }}
+          keyboardShouldPersistTaps="handled"
+        >
+          {options.map((opt) => {
+            const isSelected = opt.value === value;
+            return (
+              <Pressable
+                key={opt.value}
+                disabled={opt.disabled}
+                onPress={() => {
+                  void hapticSelection();
+                  onChange(opt.value);
+                  setOpen(false);
+                }}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  minHeight: 48,
+                  borderRadius: 16,
+                  paddingHorizontal: 16,
+                  borderWidth: 1,
+                  borderColor: isSelected ? colors.primary : colors.border,
+                  backgroundColor: isSelected ? colors.primary : colors.card,
+                  opacity: opt.disabled ? 0.45 : 1,
+                }}
+              >
+                <Text
+                  style={{
+                    fontFamily: isSelected ? FONTS.bold : FONTS.medium,
+                    fontSize: 14,
+                    color: isSelected ? colors.primaryForeground : colors.text,
+                  }}
+                >
+                  {opt.label}
+                </Text>
+                {isSelected && (
+                  <Check size={16} color={colors.primaryForeground} />
+                )}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </BottomSheet>
+    </View>
+  );
+}

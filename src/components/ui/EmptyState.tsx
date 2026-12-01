@@ -1,39 +1,70 @@
-import React from 'react';
-import { Inbox } from 'lucide-react';
-import { cn } from '@/lib/utils';
-
-export interface EmptyStateProps {
-  icon?: React.ReactNode;
-  title: string;
-  description?: string;
-  action?: React.ReactNode;
-  className?: string;
-}
+import { Text, View } from 'react-native';
+import { Inbox } from 'lucide-react-native';
+import { useTheme } from '@/contexts/ThemeContext';
+import { FONTS } from '@/lib/theme';
 
 export function EmptyState({
-  icon,
   title,
   description,
   action,
-  className,
-}: EmptyStateProps) {
+}: {
+  title: string;
+  description: string;
+  action?: React.ReactNode;
+}) {
+  const { colors } = useTheme();
+
   return (
-    <div
-      className={cn(
-        'flex flex-col items-center justify-center rounded-[24px] border border-dashed border-border bg-surface-secondary/40 px-6 py-10 text-center',
-        className,
-      )}
+    <View
+      style={{
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: 24,
+        borderWidth: 1,
+        borderStyle: 'dashed',
+        borderColor: colors.border,
+        backgroundColor: colors.surface,
+        paddingHorizontal: 24,
+        paddingVertical: 32,
+        gap: 10,
+      }}
     >
-      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-border bg-surface text-muted-foreground">
-        {icon ?? <Inbox className="h-5 w-5" />}
-      </div>
-      <h3 className="text-base font-bold text-foreground">{title}</h3>
-      {description && (
-        <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-          {description}
-        </p>
-      )}
-      {action && <div className="mt-5">{action}</div>}
-    </div>
+      <View
+        style={{
+          height: 44,
+          width: 44,
+          borderRadius: 9999,
+          borderWidth: 1,
+          borderColor: colors.border,
+          backgroundColor: colors.card,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <Inbox size={20} color={colors.textSecondary} />
+      </View>
+      <Text
+        style={{
+          fontFamily: FONTS.bold,
+          fontSize: 15,
+          color: colors.text,
+          textAlign: 'center',
+        }}
+      >
+        {title}
+      </Text>
+      <Text
+        style={{
+          fontFamily: FONTS.regular,
+          fontSize: 13,
+          color: colors.textSecondary,
+          textAlign: 'center',
+          lineHeight: 19,
+        }}
+      >
+        {description}
+      </Text>
+      {action && <View style={{ marginTop: 6 }}>{action}</View>}
+    </View>
   );
 }

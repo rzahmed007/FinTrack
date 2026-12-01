@@ -1,6 +1,6 @@
-import React from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
-import { cn } from '@/lib/utils';
+import { Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useTheme } from '@/contexts/ThemeContext';
+import { FONTS } from '@/lib/theme';
 
 export interface StatCardProps {
   label: string;
@@ -9,7 +9,7 @@ export interface StatCardProps {
   icon?: React.ReactNode;
   badge?: string;
   emphasized?: boolean;
-  className?: string;
+  style?: StyleProp<ViewStyle>;
 }
 
 export function StatCard({
@@ -19,48 +19,119 @@ export function StatCard({
   icon,
   badge,
   emphasized = false,
-  className,
+  style,
 }: StatCardProps) {
-  const prefersReduced = useReducedMotion();
+  const { colors } = useTheme();
 
   return (
-    <motion.div
-      initial={prefersReduced ? false : { opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: prefersReduced ? 0 : 0.2 }}
-      className={cn(
-        'rounded-[24px] border border-border bg-surface p-5 shadow-card dark:shadow-card-dark transition-colors',
-        emphasized && 'border-foreground/40',
-        className,
-      )}
+    <View
+      style={[
+        {
+          borderRadius: 24,
+          borderWidth: 1,
+          borderColor: emphasized ? colors.textSecondary : colors.border,
+          backgroundColor: colors.card,
+          padding: 18,
+          gap: 10,
+        },
+        style,
+      ]}
     >
-      <div className="flex items-start justify-between gap-3">
-        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'flex-start',
+          justifyContent: 'space-between',
+          gap: 8,
+        }}
+      >
+        <Text
+          style={{
+            flex: 1,
+            fontFamily: FONTS.semibold,
+            fontSize: 11,
+            letterSpacing: 0.7,
+            textTransform: 'uppercase',
+            color: colors.textSecondary,
+          }}
+        >
           {label}
-        </span>
+        </Text>
         {icon && (
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-surface-secondary text-foreground">
+          <View
+            style={{
+              height: 34,
+              width: 34,
+              borderRadius: 9999,
+              borderWidth: 1,
+              borderColor: colors.border,
+              backgroundColor: colors.surface,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
             {icon}
-          </div>
+          </View>
         )}
-      </div>
+      </View>
 
-      <div className="mt-3 flex items-baseline justify-between gap-2">
-        <p className="text-2xl font-extrabold tracking-tight text-foreground tabular-nums">
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'baseline',
+          justifyContent: 'space-between',
+          gap: 8,
+        }}
+      >
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          style={{
+            flex: 1,
+            fontFamily: FONTS.extrabold,
+            fontSize: 22,
+            color: colors.text,
+            fontVariant: ['tabular-nums'],
+          }}
+        >
           {value}
-        </p>
+        </Text>
         {badge && (
-          <span className="rounded-full border border-border bg-surface-secondary px-2.5 py-0.5 text-[11px] font-semibold text-foreground whitespace-nowrap">
-            {badge}
-          </span>
+          <View
+            style={{
+              borderRadius: 9999,
+              borderWidth: 1,
+              borderColor: colors.border,
+              backgroundColor: colors.surface,
+              paddingHorizontal: 10,
+              paddingVertical: 3,
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: FONTS.semibold,
+                fontSize: 11,
+                color: colors.text,
+              }}
+            >
+              {badge}
+            </Text>
+          </View>
         )}
-      </div>
+      </View>
 
       {subtitle && (
-        <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
+        <Text
+          style={{
+            fontFamily: FONTS.regular,
+            fontSize: 12,
+            lineHeight: 17,
+            color: colors.textSecondary,
+          }}
+        >
           {subtitle}
-        </p>
+        </Text>
       )}
-    </motion.div>
+    </View>
   );
 }

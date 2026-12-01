@@ -1,8 +1,21 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from 'react';
+import { Appearance } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useColorScheme } from 'nativewind';
+import { hapticSelection } from '@/lib/haptics';
+import { getThemeColors, type ThemeColors } from '@/lib/theme';
 import type { ThemeMode } from '@/types/finance';
 
 interface ThemeContextValue {
   theme: ThemeMode;
+  isDark: boolean;
+  colors: ThemeColors;
   setTheme: (theme: ThemeMode) => void;
   toggleTheme: () => void;
 }
@@ -11,45 +24,59 @@ const THEME_STORAGE_KEY = 'fintrack_theme_v1';
 
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 
-function getInitialTheme(): ThemeMode {
-  try {
-    const saved = localStorage.getItem(THEME_STORAGE_KEY);
-    if (saved === 'light' || saved === 'dark') return saved;
-    if (
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-color-scheme: dark)').matches
-    ) {
-      return 'dark';
-    }
-  } catch {
-    // ignore
-  }
-  return 'light';
-}
-
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = useState<ThemeMode>(getInitialTheme);
+  const { setColorScheme } = useColorScheme();
+  const [theme, setThemeState] = useState<ThemeMode>(() =>
+    Appearance.getColorScheme() === 'dark' ? 'dark' : 'light',
+  );
 
   useEffect(() => {
-    const root = document.documentElement;
-    if (theme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
-    try {
-      localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch {
-      // ignore
-    }
-  }, [theme]);
+    let active = true;
+    AsyncStorage.getItem(THEME_STORAGE_KEY)
+      .then((saved) => {
+        if (!active) return;
+        if (saved === 'light' || saved === 'dark') {
+          setThemeState(saved);
+          setColorScheme(saved);
+        } else {
+          const system: ThemeMode =
+            Appearance.getColorScheme() === 'dark' ? 'dark' : 'light';
+          setThemeState(system);
+          setColorScheme(system);
+        }
+      })
+      .catch(() => {
+        // Ignore storage read error
+      });
+    return () => {
+      active = false;
+    };
+  }, [setColorScheme]);
 
-  const setTheme = (next: ThemeMode) => setThemeState(next);
-  const toggleTheme = () =>
-    setThemeState((prev) => (prev === 'light' ? 'dark' : 'light'));
+  const setTheme = useCallback(
+    (next: ThemeMode) => {
+      setThemeState(next);
+      setColorScheme(next);
+      AsyncStorage.setItem(THEME_STORAGE_KEY, next).catch(() => {});
+    },
+    [setColorScheme],
+  );
+
+  const toggleTheme = useCallback(() => {
+    void hapticSelection();
+    setTheme(theme === 'light' ? 'dark' : 'light');
+  }, [theme, setTheme]);
 
   return (
-    <ThemeContext.Provider value={{ theme, setTheme, toggleTheme }}>
+    <ThemeContext.Provider
+      value={{
+        theme,
+        isDark: theme === 'dark',
+        colors: getThemeColors(theme),
+        setTheme,
+        toggleTheme,
+      }}
+    >
       {children}
     </ThemeContext.Provider>
   );

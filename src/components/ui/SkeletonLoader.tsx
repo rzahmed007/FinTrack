@@ -1,41 +1,58 @@
-import { cn } from '@/lib/utils';
+import { useEffect } from 'react';
+import { View } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
+import { useTheme } from '@/contexts/ThemeContext';
 
-export interface SkeletonLoaderProps {
-  className?: string;
-  lines?: number;
-}
+export function SkeletonLoader({ lines = 3 }: { lines?: number }) {
+  const { colors } = useTheme();
+  const opacity = useSharedValue(0.45);
 
-export function SkeletonBlock({ className }: { className?: string }) {
+  useEffect(() => {
+    opacity.value = withRepeat(
+      withSequence(
+        withTiming(0.85, { duration: 650 }),
+        withTiming(0.45, { duration: 650 }),
+      ),
+      -1,
+      false,
+    );
+  }, [opacity]);
+
+  const pulseStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+  }));
+
   return (
-    <div
-      className={cn(
-        'animate-pulse rounded-2xl bg-surface-secondary',
-        className,
-      )}
-    />
-  );
-}
-
-export function SkeletonLoader({ className, lines = 3 }: SkeletonLoaderProps) {
-  return (
-    <div
-      className={cn(
-        'rounded-[24px] border border-border bg-surface p-5 space-y-3',
-        className,
-      )}
-      aria-busy="true"
-      aria-label="Loading content"
+    <View
+      style={{
+        borderRadius: 24,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.card,
+        padding: 20,
+        gap: 12,
+      }}
     >
-      <SkeletonBlock className="h-4 w-1/3" />
-      <SkeletonBlock className="h-8 w-1/2" />
-      <div className="space-y-2 pt-2">
-        {Array.from({ length: lines }).map((_, idx) => (
-          <SkeletonBlock
-            key={idx}
-            className={cn('h-3', idx === lines - 1 ? 'w-2/3' : 'w-full')}
-          />
-        ))}
-      </div>
-    </div>
+      {Array.from({ length: lines }).map((_, idx) => (
+        <Animated.View
+          key={idx}
+          style={[
+            {
+              height: idx === 0 ? 18 : 13,
+              width: idx === 0 ? '48%' : idx === lines - 1 ? '68%' : '100%',
+              borderRadius: 9999,
+              backgroundColor: colors.surface,
+            },
+            pulseStyle,
+          ]}
+        />
+      ))}
+    </View>
   );
 }

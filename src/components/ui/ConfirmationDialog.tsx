@@ -1,8 +1,9 @@
-import { AlertTriangle } from 'lucide-react';
+import { Text, View } from 'react-native';
+import { AlertTriangle } from 'lucide-react-native';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/Button';
-import { Modal } from '@/components/ui/Modal';
-import { useIsMobile } from '@/hooks/useMediaQuery';
+import { useTheme } from '@/contexts/ThemeContext';
+import { FONTS } from '@/lib/theme';
 
 export interface ConfirmationDialogProps {
   open: boolean;
@@ -25,54 +26,68 @@ export function ConfirmationDialog({
   cancelLabel = 'Cancel',
   isLoading = false,
 }: ConfirmationDialogProps) {
-  const isMobile = useIsMobile();
-
-  const content = (
-    <div className="space-y-5">
-      <div className="flex items-start gap-3.5">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border bg-surface-secondary text-foreground">
-          <AlertTriangle className="h-5 w-5" />
-        </div>
-        <div className="space-y-1">
-          <h3 className="text-base font-bold text-foreground">{title}</h3>
-          <p className="text-sm text-muted-foreground leading-relaxed">
-            {description}
-          </p>
-        </div>
-      </div>
-
-      <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 pt-1">
-        <Button
-          variant="outline"
-          onClick={onClose}
-          disabled={isLoading}
-          className="w-full sm:w-auto"
-        >
-          {cancelLabel}
-        </Button>
-        <Button
-          variant="primary"
-          onClick={onConfirm}
-          isLoading={isLoading}
-          className="w-full sm:w-auto"
-        >
-          {confirmLabel}
-        </Button>
-      </div>
-    </div>
-  );
-
-  if (isMobile) {
-    return (
-      <BottomSheet open={open} onClose={onClose}>
-        {content}
-      </BottomSheet>
-    );
-  }
+  const { colors } = useTheme();
 
   return (
-    <Modal open={open} onClose={onClose} maxWidthClass="max-w-md">
-      {content}
-    </Modal>
+    <BottomSheet open={open} onClose={onClose}>
+      <View style={{ gap: 20 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 14 }}>
+          <View
+            style={{
+              height: 42,
+              width: 42,
+              borderRadius: 9999,
+              borderWidth: 1,
+              borderColor: colors.border,
+              backgroundColor: colors.surface,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <AlertTriangle size={20} color={colors.text} />
+          </View>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text
+              style={{
+                fontFamily: FONTS.bold,
+                fontSize: 17,
+                color: colors.text,
+              }}
+            >
+              {title}
+            </Text>
+            <Text
+              style={{
+                fontFamily: FONTS.regular,
+                fontSize: 13,
+                lineHeight: 20,
+                color: colors.textSecondary,
+              }}
+            >
+              {description}
+            </Text>
+          </View>
+        </View>
+
+        <View style={{ gap: 10 }}>
+          <Button
+            variant="primary"
+            onPress={() => void onConfirm()}
+            isLoading={isLoading}
+            fullWidth
+          >
+            {confirmLabel}
+          </Button>
+          <Button
+            variant="outline"
+            onPress={onClose}
+            disabled={isLoading}
+            fullWidth
+          >
+            {cancelLabel}
+          </Button>
+        </View>
+      </View>
+    </BottomSheet>
   );
 }

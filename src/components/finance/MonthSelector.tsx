@@ -1,52 +1,84 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { Pressable, Text, View } from 'react-native';
+import { ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { useTheme } from '@/contexts/ThemeContext';
+import { hapticSelection } from '@/lib/haptics';
+import { FONTS } from '@/lib/theme';
 import type { MonthYear } from '@/types/finance';
 import { addMonthsToMonthYear, formatMonthYear } from '@/utils/date';
-
-export interface MonthSelectorProps {
-  value: MonthYear;
-  onChange: (next: MonthYear) => void;
-  compact?: boolean;
-  className?: string;
-}
 
 export function MonthSelector({
   value,
   onChange,
-  compact = false,
-  className,
-}: MonthSelectorProps) {
+  compact = true,
+}: {
+  value: MonthYear;
+  onChange: (next: MonthYear) => void;
+  compact?: boolean;
+}) {
+  const { colors } = useTheme();
+
   return (
-    <div
-      className={cn(
-        'inline-flex items-center rounded-full border border-border bg-surface p-1',
-        className,
-      )}
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        borderRadius: 9999,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.card,
+        padding: 3,
+      }}
     >
-      <button
-        type="button"
-        onClick={() => onChange(addMonthsToMonthYear(value, -1))}
-        aria-label="Previous month"
-        className="flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-full text-foreground transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground"
+      <Pressable
+        onPress={() => {
+          void hapticSelection();
+          onChange(addMonthsToMonthYear(value, -1));
+        }}
+        accessibilityLabel="Previous month"
+        hitSlop={6}
+        style={({ pressed }) => ({
+          height: 32,
+          width: 32,
+          borderRadius: 9999,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: pressed ? colors.hover : 'transparent',
+        })}
       >
-        <ChevronLeft className="h-4 w-4" />
-      </button>
-      <span
-        className={cn(
-          'px-2.5 text-center font-semibold tracking-tight text-foreground tabular-nums select-none',
-          compact ? 'text-xs min-w-[84px]' : 'text-xs sm:text-sm min-w-[124px]',
-        )}
+        <ChevronLeft size={16} color={colors.text} />
+      </Pressable>
+
+      <Text
+        style={{
+          fontFamily: FONTS.semibold,
+          fontSize: 12,
+          color: colors.text,
+          minWidth: compact ? 74 : 114,
+          textAlign: 'center',
+          fontVariant: ['tabular-nums'],
+        }}
       >
         {formatMonthYear(value.year, value.month, compact)}
-      </span>
-      <button
-        type="button"
-        onClick={() => onChange(addMonthsToMonthYear(value, 1))}
-        aria-label="Next month"
-        className="flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-full text-foreground transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground"
+      </Text>
+
+      <Pressable
+        onPress={() => {
+          void hapticSelection();
+          onChange(addMonthsToMonthYear(value, 1));
+        }}
+        accessibilityLabel="Next month"
+        hitSlop={6}
+        style={({ pressed }) => ({
+          height: 32,
+          width: 32,
+          borderRadius: 9999,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: pressed ? colors.hover : 'transparent',
+        })}
       >
-        <ChevronRight className="h-4 w-4" />
-      </button>
-    </div>
+        <ChevronRight size={16} color={colors.text} />
+      </Pressable>
+    </View>
   );
 }

@@ -25,12 +25,10 @@ import {
   Wifi,
   Wind,
   Zap,
-} from 'lucide-react';
+  type LucideProps,
+} from 'lucide-react-native';
 
-export const CATEGORY_ICON_MAP: Record<
-  string,
-  React.ComponentType<{ className?: string }>
-> = {
+export const CATEGORY_ICON_MAP: Record<string, React.ComponentType<LucideProps>> = {
   Tag,
   Briefcase,
   HeartHandshake,
@@ -63,11 +61,13 @@ export const CATEGORY_ICON_NAMES = Object.keys(CATEGORY_ICON_MAP);
 
 export function CategoryIcon({
   icon,
-  className = 'h-4 w-4',
+  size = 16,
+  color = '#171717',
 }: {
   icon?: string;
-  className?: string;
+  size?: number;
+  color?: string;
 }) {
   const Icon = (icon && CATEGORY_ICON_MAP[icon]) || Tag;
-  return <Icon className={className} aria-hidden="true" />;
+  return <Icon size={size} color={color} />;
 }

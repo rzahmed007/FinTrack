@@ -1,15 +1,19 @@
 import { useEffect } from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { ArrowDownLeft, ArrowUpRight, Check } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Check } from 'lucide-react-native';
 import { Button } from '@/components/ui/Button';
+import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import { CurrencyInput } from '@/components/ui/CurrencyInput';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { useFinance } from '@/contexts/FinanceContext';
-import { cn } from '@/lib/utils';
+import { useTheme } from '@/contexts/ThemeContext';
+import { hapticSelection } from '@/lib/haptics';
+import { FONTS } from '@/lib/theme';
 import type { CategoryId, Transaction, TransactionType } from '@/types/finance';
 import { formatRupeeInputValue, rupeesToPaise } from '@/utils/currency';
 import { getTodayIST } from '@/utils/date';
@@ -45,9 +49,9 @@ export function TransactionForm({
   onCancel,
 }: TransactionFormProps) {
   const { categories, addTransaction, editTransaction } = useFinance();
+  const { colors } = useTheme();
 
-  const defaultType: TransactionType =
-    editingTransaction?.type ?? initialType;
+  const defaultType: TransactionType = editingTransaction?.type ?? initialType;
 
   const getDefaultCategory = (t: TransactionType) => {
     if (editingTransaction && editingTransaction.type === t) {
@@ -69,7 +73,6 @@ export function TransactionForm({
 
   const {
     control,
-    register,
     handleSubmit,
     watch,
     setValue,
@@ -122,42 +125,99 @@ export function TransactionForm({
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+    <View style={{ gap: 16 }}>
       {/* Segmented Income / Expense Toggle */}
-      <div
-        className="grid grid-cols-2 gap-1.5 rounded-full border border-border bg-surface-secondary p-1"
-        role="radiogroup"
-        aria-label="Transaction type"
+      <View
+        style={{
+          flexDirection: 'row',
+          borderRadius: 9999,
+          borderWidth: 1,
+          borderColor: colors.border,
+          backgroundColor: colors.surface,
+          padding: 4,
+          gap: 6,
+        }}
       >
-        <button
-          type="button"
-          onClick={() => setValue('type', 'expense')}
-          className={cn(
-            'flex min-h-[44px] items-center justify-center gap-2 rounded-full text-sm font-bold transition-all',
-            activeType === 'expense'
-              ? 'bg-primary text-primary-foreground shadow-sm'
-              : 'text-muted-foreground hover:text-foreground',
-          )}
+        <Pressable
+          onPress={() => {
+            void hapticSelection();
+            setValue('type', 'expense');
+          }}
+          style={{
+            flex: 1,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
+            minHeight: 42,
+            borderRadius: 9999,
+            backgroundColor:
+              activeType === 'expense' ? colors.primary : 'transparent',
+          }}
         >
-          <ArrowUpRight className="h-4 w-4" />
-          Expense
-        </button>
-        <button
-          type="button"
-          onClick={() => setValue('type', 'income')}
-          className={cn(
-            'flex min-h-[44px] items-center justify-center gap-2 rounded-full text-sm font-bold transition-all',
-            activeType === 'income'
-              ? 'bg-primary text-primary-foreground shadow-sm'
-              : 'text-muted-foreground hover:text-foreground',
-          )}
-        >
-          <ArrowDownLeft className="h-4 w-4" />
-          Income
-        </button>
-      </div>
+          <ArrowUpRight
+            size={16}
+            color={
+              activeType === 'expense'
+                ? colors.primaryForeground
+                : colors.textSecondary
+            }
+          />
+          <Text
+            style={{
+              fontFamily: FONTS.bold,
+              fontSize: 14,
+              color:
+                activeType === 'expense'
+                  ? colors.primaryForeground
+                  : colors.textSecondary,
+            }}
+          >
+            Expense
+          </Text>
+        </Pressable>
 
-      {/* Large Hero Currency Input for 5-10s quick entry */}
+        <Pressable
+          onPress={() => {
+            void hapticSelection();
+            setValue('type', 'income');
+          }}
+          style={{
+            flex: 1,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
+            minHeight: 42,
+            borderRadius: 9999,
+            backgroundColor:
+              activeType === 'income' ? colors.primary : 'transparent',
+          }}
+        >
+          <ArrowDownLeft
+            size={16}
+            color={
+              activeType === 'income'
+                ? colors.primaryForeground
+                : colors.textSecondary
+            }
+          />
+          <Text
+            style={{
+              fontFamily: FONTS.bold,
+              fontSize: 14,
+              color:
+                activeType === 'income'
+                  ? colors.primaryForeground
+                  : colors.textSecondary,
+            }}
+          >
+            Income
+          </Text>
+        </Pressable>
+      </View>
+
+      {/* Large Hero Currency Input */}
       <Controller
         control={control}
         name="amount"
@@ -174,7 +234,67 @@ export function TransactionForm({
         )}
       />
 
-      {/* Category Dropdown */}
+      {/* Quick Category Pills for 5-10s one-handed entry */}
+      <View style={{ gap: 8 }}>
+        <Text
+          style={{
+            fontFamily: FONTS.semibold,
+            fontSize: 11,
+            letterSpacing: 0.8,
+            textTransform: 'uppercase',
+            color: colors.textSecondary,
+          }}
+        >
+          Quick Category
+        </Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ gap: 8 }}
+        >
+          {filteredCategories.map((cat) => {
+            const selected = cat.id === activeCategory;
+            return (
+              <Pressable
+                key={cat.id}
+                onPress={() => {
+                  void hapticSelection();
+                  setValue('categoryId', cat.id);
+                }}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                  minHeight: 38,
+                  paddingHorizontal: 14,
+                  borderRadius: 9999,
+                  borderWidth: 1,
+                  borderColor: selected ? colors.primary : colors.border,
+                  backgroundColor: selected ? colors.primary : colors.card,
+                }}
+              >
+                <CategoryIcon
+                  icon={cat.icon}
+                  size={14}
+                  color={selected ? colors.primaryForeground : colors.text}
+                />
+                <Text
+                  style={{
+                    fontFamily: selected ? FONTS.bold : FONTS.medium,
+                    fontSize: 12,
+                    color: selected ? colors.primaryForeground : colors.text,
+                  }}
+                >
+                  {cat.name}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      {/* Full Category Picker */}
       <Controller
         control={control}
         name="categoryId"
@@ -184,71 +304,60 @@ export function TransactionForm({
             value={field.value}
             onChange={field.onChange}
             error={errors.categoryId?.message}
-            options={
-              filteredCategories.length === 0
-                ? [
-                    {
-                      value: '',
-                      label: `No ${activeType} categories — add one in Categories`,
-                      disabled: true,
-                    },
-                  ]
-                : filteredCategories.map((cat) => ({
-                    value: cat.id,
-                    label:
-                      activeType === 'expense' && cat.expenseGroup
-                        ? `${cat.name} (${cat.expenseGroup === 'fixed' ? 'Fixed' : 'Personal'})`
-                        : cat.name,
-                  }))
-            }
+            options={filteredCategories.map((cat) => ({
+              value: cat.id,
+              label:
+                activeType === 'expense' && cat.expenseGroup
+                  ? `${cat.name} (${cat.expenseGroup === 'fixed' ? 'Fixed' : 'Personal'})`
+                  : cat.name,
+            }))}
           />
         )}
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-        <Controller
-          control={control}
-          name="date"
-          render={({ field }) => (
-            <DatePicker
-              label="Date"
-              value={field.value}
-              onChange={field.onChange}
-              showQuickToday
-              onQuickSelect={(d) => field.onChange(d)}
-              error={errors.date?.message}
-            />
-          )}
-        />
-
-        <Input
-          label="Note (Optional)"
-          placeholder="e.g. Petrol refill, lunch"
-          error={errors.note?.message}
-          {...register('note')}
-        />
-      </div>
-
-      <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 pt-2">
-        {onCancel && (
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onCancel}
-            className="w-full sm:w-auto"
-          >
-            Cancel
-          </Button>
+      <Controller
+        control={control}
+        name="date"
+        render={({ field }) => (
+          <DatePicker
+            label="Date"
+            value={field.value}
+            onChange={field.onChange}
+            showQuickToday
+            error={errors.date?.message}
+          />
         )}
+      />
+
+      <Controller
+        control={control}
+        name="note"
+        render={({ field }) => (
+          <Input
+            label="Note (Optional)"
+            placeholder="e.g. Petrol refill, lunch"
+            value={field.value ?? ''}
+            onChangeText={field.onChange}
+            error={errors.note?.message}
+          />
+        )}
+      />
+
+      <View style={{ gap: 10, paddingTop: 4 }}>
         <Button
-          type="submit"
+          onPress={() => void handleSubmit(onSubmit)()}
           isLoading={isSubmitting}
-          leftIcon={<Check className="h-4 w-4" />}
-          className="w-full sm:w-auto"
+          leftIcon={<Check size={16} color={colors.primaryForeground} />}
+          fullWidth
         >
           {editingTransaction ? 'Save Changes' : 'Save Transaction'}
         </Button>
-      </div>
-    </form>
+        {onCancel && (
+          <Button variant="outline" onPress={onCancel} fullWidth>
+            Cancel
+          </Button>
+        )}
+      </View>
+    </View>
   );
 }

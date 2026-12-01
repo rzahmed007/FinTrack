@@ -423,7 +423,7 @@ export function calculateDailySpendingSeries(
   year: number,
   month: number,
   transactions: Transaction[],
-): Array<{ day: number; label: string; expensePaise: number; incomePaise: number }> {
+): { day: number; label: string; expensePaise: number; incomePaise: number }[] {
   const days = getDaysInMonth(year, month);
   const { start, end } = getMonthDateBounds(year, month);
   const dayIncome = new Array<number>(days + 1).fill(0);
@@ -440,12 +440,12 @@ export function calculateDailySpendingSeries(
     }
   }
 
-  const series: Array<{
+  const series: {
     day: number;
     label: string;
     expensePaise: number;
     incomePaise: number;
-  }> = [];
+  }[] = [];
 
   for (let d = 1; d <= days; d++) {
     series.push({

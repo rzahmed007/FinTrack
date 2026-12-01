@@ -1,11 +1,10 @@
-import * as React from 'react';
-import { cn } from '@/lib/utils';
+import { useState } from 'react';
+import { Text, TextInput, View, type TextInputProps } from 'react-native';
+import { useTheme } from '@/contexts/ThemeContext';
+import { FONTS } from '@/lib/theme';
 
 export interface CurrencyInputProps
-  extends Omit<
-    React.InputHTMLAttributes<HTMLInputElement>,
-    'value' | 'onChange' | 'type' | 'size'
-  > {
+  extends Omit<TextInputProps, 'value' | 'onChange' | 'onChangeText' | 'keyboardType'> {
   value: string;
   onChange: (value: string) => void;
   label?: string;
@@ -13,92 +12,110 @@ export interface CurrencyInputProps
   size?: 'md' | 'hero';
 }
 
-export const CurrencyInput = React.forwardRef<
-  HTMLInputElement,
-  CurrencyInputProps
->(
-  (
-    {
-      value,
-      onChange,
-      label,
-      error,
-      size = 'md',
-      className,
-      id,
-      placeholder = '0',
-      ...props
-    },
-    ref,
-  ) => {
-    const generatedId = React.useId();
-    const inputId = id ?? generatedId;
+export function CurrencyInput({
+  value,
+  onChange,
+  label,
+  error,
+  size = 'md',
+  placeholder = '0',
+  onFocus,
+  onBlur,
+  ...props
+}: CurrencyInputProps) {
+  const { colors } = useTheme();
+  const [focused, setFocused] = useState(false);
 
-    const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-      const raw = e.target.value;
-      // Allow digits and at most one decimal point with 2 decimal digits
-      const sanitized = raw.replace(/[^0-9.]/g, '');
-      const parts = sanitized.split('.');
-      if (parts.length > 2) return;
-      if (parts[1] && parts[1].length > 2) {
-        onChange(`${parts[0]}.${parts[1].slice(0, 2)}`);
-        return;
-      }
-      onChange(sanitized);
-    };
+  const handleChangeText = (raw: string) => {
+    const sanitized = raw.replace(/[^0-9.]/g, '');
+    const parts = sanitized.split('.');
+    if (parts.length > 2) return;
+    if (parts[1] && parts[1].length > 2) {
+      onChange(`${parts[0]}.${parts[1].slice(0, 2)}`);
+      return;
+    }
+    onChange(sanitized);
+  };
 
-    return (
-      <div className="w-full space-y-1.5">
-        {label && (
-          <label
-            htmlFor={inputId}
-            className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-          >
-            {label}
-          </label>
-        )}
-        <div
-          className={cn(
-            'relative flex items-center rounded-2xl border bg-surface transition-colors duration-150',
-            'focus-within:ring-2 focus-within:ring-foreground focus-within:border-transparent',
-            error ? 'border-foreground ring-1 ring-foreground' : 'border-border',
-            size === 'hero' ? 'min-h-[64px] px-5' : 'min-h-[44px] px-4',
-          )}
+  const isHero = size === 'hero';
+
+  return (
+    <View style={{ width: '100%', gap: 6 }}>
+      {label && (
+        <Text
+          style={{
+            fontFamily: FONTS.semibold,
+            fontSize: 11,
+            letterSpacing: 0.8,
+            textTransform: 'uppercase',
+            color: colors.textSecondary,
+          }}
         >
-          <span
-            className={cn(
-              'select-none font-bold text-muted-foreground mr-2 tabular-nums',
-              size === 'hero' ? 'text-2xl sm:text-3xl' : 'text-base',
-            )}
-          >
-            ₹
-          </span>
-          <input
-            ref={ref}
-            id={inputId}
-            type="text"
-            inputMode="decimal"
-            value={value}
-            onChange={handleChange}
-            placeholder={placeholder}
-            className={cn(
-              'w-full bg-transparent text-foreground placeholder:text-muted-foreground/50 focus:outline-none tabular-nums',
-              size === 'hero'
-                ? 'text-3xl sm:text-4xl font-extrabold tracking-tight py-2'
-                : 'text-sm font-semibold py-2',
-              className,
-            )}
-            {...props}
-          />
-        </div>
-        {error && (
-          <p className="text-xs font-medium text-foreground" role="alert">
-            {error}
-          </p>
-        )}
-      </div>
-    );
-  },
-);
-
-CurrencyInput.displayName = 'CurrencyInput';
+          {label}
+        </Text>
+      )}
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          minHeight: isHero ? 68 : 46,
+          borderRadius: 18,
+          borderWidth: focused || error ? 1.5 : 1,
+          borderColor: error
+            ? colors.text
+            : focused
+              ? colors.text
+              : colors.border,
+          backgroundColor: colors.card,
+          paddingHorizontal: isHero ? 18 : 14,
+          gap: 8,
+        }}
+      >
+        <Text
+          style={{
+            fontFamily: FONTS.bold,
+            fontSize: isHero ? 26 : 16,
+            color: colors.textSecondary,
+          }}
+        >
+          ₹
+        </Text>
+        <TextInput
+          value={value}
+          onChangeText={handleChangeText}
+          keyboardType="decimal-pad"
+          placeholder={placeholder}
+          placeholderTextColor={colors.textSecondary}
+          onFocus={(e) => {
+            setFocused(true);
+            onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            onBlur?.(e);
+          }}
+          style={{
+            flex: 1,
+            fontFamily: isHero ? FONTS.extrabold : FONTS.semibold,
+            fontSize: isHero ? 32 : 15,
+            color: colors.text,
+            paddingVertical: isHero ? 8 : 10,
+            fontVariant: ['tabular-nums'],
+          }}
+          {...props}
+        />
+      </View>
+      {error && (
+        <Text
+          style={{
+            fontFamily: FONTS.medium,
+            fontSize: 12,
+            color: colors.text,
+          }}
+        >
+          {error}
+        </Text>
+      )}
+    </View>
+  );
+}

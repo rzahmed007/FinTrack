@@ -1,12 +1,14 @@
-import {
-  ArrowDownLeft,
-  ArrowUpRight,
-  Pencil,
-  Trash2,
-} from 'lucide-react';
+import { useRef } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import Swipeable, {
+  type SwipeableMethods,
+} from 'react-native-gesture-handler/ReanimatedSwipeable';
+import { ArrowDownLeft, ArrowUpRight, Pencil, Trash2 } from 'lucide-react-native';
 import { Badge } from '@/components/ui/Badge';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
-import { cn } from '@/lib/utils';
+import { useTheme } from '@/contexts/ThemeContext';
+import { hapticLight } from '@/lib/haptics';
+import { FONTS } from '@/lib/theme';
 import type { Category, Transaction } from '@/types/finance';
 import { formatINR } from '@/utils/currency';
 import { formatDateDisplay } from '@/utils/date';
@@ -28,102 +30,172 @@ export function TransactionCard({
   onEdit,
   onDelete,
 }: TransactionCardProps) {
+  const { colors } = useTheme();
+  const swipeRef = useRef<SwipeableMethods>(null);
+
   const isIncome = transaction.type === 'income';
   const isParentSupport = transaction.categoryId === 'parent_support';
-  const isFixedExpense =
-    !isIncome && category?.expenseGroup === 'fixed';
+  const isFixedExpense = !isIncome && category?.expenseGroup === 'fixed';
 
-  return (
-    <div className="group flex items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-4 py-3.5 transition-colors hover:bg-surface-hover/60">
-      <div className="flex items-center gap-3.5 min-w-0">
-        <div
-          className={cn(
-            'flex h-10 w-10 shrink-0 items-center justify-center rounded-full border',
-            isIncome
-              ? 'border-foreground bg-primary text-primary-foreground'
-              : 'border-border bg-surface-secondary text-foreground',
-          )}
+  const cardContent = (
+    <Pressable
+      onPress={() => {
+        if (onEdit) {
+          void hapticLight();
+          onEdit(transaction);
+        }
+      }}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 12,
+        borderRadius: 18,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: pressed ? colors.hover : colors.card,
+        paddingHorizontal: 14,
+        paddingVertical: 13,
+      })}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+        <View
+          style={{
+            height: 40,
+            width: 40,
+            borderRadius: 9999,
+            borderWidth: 1,
+            borderColor: isIncome ? colors.primary : colors.border,
+            backgroundColor: isIncome ? colors.primary : colors.surface,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
         >
-          <CategoryIcon icon={category?.icon} className="h-4 w-4" />
-        </div>
+          <CategoryIcon
+            icon={category?.icon}
+            size={16}
+            color={isIncome ? colors.primaryForeground : colors.text}
+          />
+        </View>
 
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="truncate text-sm font-bold text-foreground">
+        <View style={{ flex: 1, gap: 3 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+            <Text
+              numberOfLines={1}
+              style={{
+                fontFamily: FONTS.bold,
+                fontSize: 14,
+                color: colors.text,
+              }}
+            >
               {category?.name ?? transaction.categoryId}
-            </span>
-            {isParentSupport && (
-              <Badge variant="outline">Parent Support</Badge>
-            )}
+            </Text>
+            {isParentSupport && <Badge variant="outline">Parent Support</Badge>}
             {isFixedExpense && <Badge variant="default">Fixed</Badge>}
             {transaction.emiId && <Badge variant="striped">EMI</Badge>}
-          </div>
+          </View>
 
-          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            {showDate && (
-              <span className="tabular-nums">
-                {formatDateDisplay(transaction.date, 'short')}
-              </span>
-            )}
-            {transaction.note ? (
-              <span className="truncate max-w-[200px] sm:max-w-[320px]">
-                {transaction.note}
-              </span>
-            ) : (
-              <span>{isIncome ? 'Income entry' : 'Expense entry'}</span>
-            )}
-          </div>
-        </div>
-      </div>
+          <Text
+            numberOfLines={1}
+            style={{
+              fontFamily: FONTS.regular,
+              fontSize: 12,
+              color: colors.textSecondary,
+              fontVariant: ['tabular-nums'],
+            }}
+          >
+            {showDate ? `${formatDateDisplay(transaction.date, 'short')} • ` : ''}
+            {transaction.note || (isIncome ? 'Income entry' : 'Expense entry')}
+          </Text>
+        </View>
+      </View>
 
-      <div className="flex items-center gap-2 shrink-0">
-        <div className="text-right">
-          <div className="flex items-center justify-end gap-1 text-sm sm:text-base font-bold text-foreground tabular-nums">
-            {isIncome ? (
-              <ArrowDownLeft
-                className="h-3.5 w-3.5 shrink-0"
-                aria-label="Income"
-              />
-            ) : (
-              <ArrowUpRight
-                className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-                aria-label="Expense"
-              />
-            )}
-            <span>
-              {formatINR(
-                isIncome ? transaction.amountPaise : -transaction.amountPaise,
-                { showSign: true, hideValue: hideBalances },
-              )}
-            </span>
-          </div>
-        </div>
-
-        {(onEdit || onDelete) && (
-          <div className="flex items-center gap-1">
-            {onEdit && (
-              <button
-                type="button"
-                onClick={() => onEdit(transaction)}
-                aria-label="Edit transaction"
-                className="flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground"
-              >
-                <Pencil className="h-3.5 w-3.5" />
-              </button>
-            )}
-            {onDelete && (
-              <button
-                type="button"
-                onClick={() => onDelete(transaction)}
-                aria-label="Delete transaction"
-                className="flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        {isIncome ? (
+          <ArrowDownLeft size={14} color={colors.text} />
+        ) : (
+          <ArrowUpRight size={14} color={colors.textSecondary} />
         )}
-      </div>
-    </div>
+        <Text
+          style={{
+            fontFamily: FONTS.extrabold,
+            fontSize: 15,
+            color: colors.text,
+            fontVariant: ['tabular-nums'],
+          }}
+        >
+          {formatINR(
+            isIncome ? transaction.amountPaise : -transaction.amountPaise,
+            { showSign: true, hideValue: hideBalances },
+          )}
+        </Text>
+      </View>
+    </Pressable>
+  );
+
+  if (!onEdit && !onDelete) {
+    return cardContent;
+  }
+
+  return (
+    <Swipeable
+      ref={swipeRef}
+      overshootRight={false}
+      renderRightActions={() => (
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 6,
+            paddingLeft: 8,
+          }}
+        >
+          {onEdit && (
+            <Pressable
+              onPress={() => {
+                swipeRef.current?.close();
+                void hapticLight();
+                onEdit(transaction);
+              }}
+              style={{
+                height: '100%',
+                minWidth: 52,
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: colors.border,
+                backgroundColor: colors.surface,
+                alignItems: 'center',
+                justifyContent: 'center',
+                paddingHorizontal: 12,
+              }}
+            >
+              <Pencil size={16} color={colors.text} />
+            </Pressable>
+          )}
+          {onDelete && (
+            <Pressable
+              onPress={() => {
+                swipeRef.current?.close();
+                void hapticLight();
+                onDelete(transaction);
+              }}
+              style={{
+                height: '100%',
+                minWidth: 52,
+                borderRadius: 16,
+                backgroundColor: colors.primary,
+                alignItems: 'center',
+                justifyContent: 'center',
+                paddingHorizontal: 12,
+              }}
+            >
+              <Trash2 size={16} color={colors.primaryForeground} />
+            </Pressable>
+          )}
+        </View>
+      )}
+    >
+      {cardContent}
+    </Swipeable>
   );
 }

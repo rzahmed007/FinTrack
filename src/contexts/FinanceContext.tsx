@@ -6,6 +6,7 @@ import React, {
   useMemo,
   useState,
 } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   DEFAULT_CATEGORIES,
   DEFAULT_USER_ID,
@@ -13,6 +14,12 @@ import {
 } from '@/data/defaults';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
+import { hapticLight, hapticSelection } from '@/lib/haptics';
+import {
+  exportFinanceBackup,
+  importFinanceBackup,
+  type ImportBackupSummary,
+} from '@/repositories/asyncStorageRepository';
 import type { CreateTransactionInput } from '@/repositories/interfaces';
 import { getActiveRepositories } from '@/repositories/supabaseRepository';
 import { recordEMIPayment } from '@/services/financeService';
@@ -55,6 +62,7 @@ export interface QuickAddPreset {
 
 interface FinanceContextValue {
   isLoading: boolean;
+  isRefreshing: boolean;
   selectedMonthYear: MonthYear;
   setSelectedMonthYear: React.Dispatch<React.SetStateAction<MonthYear>>;
   hideBalances: boolean;
@@ -74,15 +82,15 @@ interface FinanceContextValue {
   yearlySummary: YearlyFinancialSummary;
   expenseBreakdown: CategoryBreakdownItem[];
   categoryBudgetStatuses: CategoryBudgetStatus[];
-  dailySpendingSeries: Array<{
+  dailySpendingSeries: {
     day: number;
     label: string;
     expensePaise: number;
     incomePaise: number;
-  }>;
+  }[];
   savingsSummary: TotalSavingsSummary;
 
-  // Quick add modal / bottom-sheet controls
+  // Quick add bottom-sheet controls
   quickAddOpen: boolean;
   quickAddPreset: QuickAddPreset;
   openQuickAdd: (preset?: QuickAddPreset) => void;
@@ -111,7 +119,9 @@ interface FinanceContextValue {
     transfer: Omit<SavingsTransfer, 'id' | 'userId' | 'createdAt'>,
   ) => Promise<SavingsTransfer>;
   clearAllData: () => Promise<void>;
-  refreshAll: () => Promise<void>;
+  refreshAll: (silent?: boolean) => Promise<void>;
+  exportBackupJson: () => Promise<string>;
+  importBackupJson: (rawJson: string) => Promise<ImportBackupSummary>;
 }
 
 const HIDE_BALANCE_KEY = 'fintrack_hide_balances_v1';
@@ -127,15 +137,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const [selectedMonthYear, setSelectedMonthYear] = useState<MonthYear>(() =>
     getCurrentMonthYearIST(),
   );
-  const [hideBalances, setHideBalances] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(HIDE_BALANCE_KEY) === 'true';
-    } catch {
-      return false;
-    }
-  });
+  const [hideBalances, setHideBalances] = useState<boolean>(false);
 
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(isAuthenticated);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [categories, setCategories] = useState<Category[]>(DEFAULT_CATEGORIES);
   const [budgetConfig, setBudgetConfig] = useState<BudgetConfig>(() =>
@@ -150,28 +155,41 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
 
   const monthKey = toMonthKey(selectedMonthYear.year, selectedMonthYear.month);
 
-  const refreshAll = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const [txList, catList, budget, emiList, goalList, transferList] =
-        await Promise.all([
-          repos.transactions.list(userId),
-          repos.budgets.listCategories(userId),
-          repos.budgets.getBudgetConfig(userId, monthKey),
-          repos.emis.list(userId),
-          repos.savings.listGoals(userId),
-          repos.savings.listTransfers(userId),
-        ]);
-      setTransactions(txList);
-      setCategories(catList);
-      setBudgetConfig(budget);
-      setEmis(emiList);
-      setSavingsGoals(goalList);
-      setSavingsTransfers(transferList);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [repos, userId, monthKey]);
+  useEffect(() => {
+    AsyncStorage.getItem(HIDE_BALANCE_KEY)
+      .then((val) => {
+        if (val === 'true') setHideBalances(true);
+      })
+      .catch(() => {});
+  }, []);
+
+  const refreshAll = useCallback(
+    async (silent = false) => {
+      if (silent) setIsRefreshing(true);
+      else setIsLoading(true);
+      try {
+        const [txList, catList, budget, emiList, goalList, transferList] =
+          await Promise.all([
+            repos.transactions.list(userId),
+            repos.budgets.listCategories(userId),
+            repos.budgets.getBudgetConfig(userId, monthKey),
+            repos.emis.list(userId),
+            repos.savings.listGoals(userId),
+            repos.savings.listTransfers(userId),
+          ]);
+        setTransactions(txList);
+        setCategories(catList);
+        setBudgetConfig(budget);
+        setEmis(emiList);
+        setSavingsGoals(goalList);
+        setSavingsTransfers(transferList);
+      } finally {
+        setIsLoading(false);
+        setIsRefreshing(false);
+      }
+    },
+    [repos, userId, monthKey],
+  );
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -205,18 +223,16 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   }, [isAuthenticated, repos, userId, monthKey]);
 
   const toggleHideBalances = useCallback(() => {
+    void hapticSelection();
     setHideBalances((prev) => {
       const next = !prev;
-      try {
-        localStorage.setItem(HIDE_BALANCE_KEY, String(next));
-      } catch {
-        // ignore
-      }
+      AsyncStorage.setItem(HIDE_BALANCE_KEY, String(next)).catch(() => {});
       return next;
     });
   }, []);
 
   const openQuickAdd = useCallback((preset: QuickAddPreset = {}) => {
+    void hapticLight();
     setQuickAddPreset(preset);
     setQuickAddOpen(true);
   }, []);
@@ -420,6 +436,24 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     });
   }, [repos, refreshAll, showToast]);
 
+  const exportBackupJson = useCallback(async () => {
+    return exportFinanceBackup();
+  }, []);
+
+  const importBackupJson = useCallback(
+    async (rawJson: string) => {
+      const summary = await importFinanceBackup(rawJson);
+      await refreshAll();
+      showToast({
+        variant: 'success',
+        title: 'Backup imported',
+        description: `${summary.transactionsCount} transactions, ${summary.emisCount} EMIs restored.`,
+      });
+      return summary;
+    },
+    [refreshAll, showToast],
+  );
+
   const monthTransactions = useMemo(
     () =>
       transactions.filter((tx) => getMonthKeyFromDate(tx.date) === monthKey),
@@ -487,6 +521,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     <FinanceContext.Provider
       value={{
         isLoading,
+        isRefreshing,
         selectedMonthYear,
         setSelectedMonthYear,
         hideBalances,
@@ -521,6 +556,8 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         addSavingsTransfer,
         clearAllData,
         refreshAll,
+        exportBackupJson,
+        importBackupJson,
       }}
     >
       {children}

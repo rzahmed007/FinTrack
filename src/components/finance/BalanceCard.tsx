@@ -1,14 +1,17 @@
-import { motion, useReducedMotion } from 'framer-motion';
+import { Pressable, Text, View } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import {
   ArrowDownLeft,
   ArrowUpRight,
-  // CalendarClock,
+  CalendarClock,
   Eye,
   EyeOff,
   TrendingDown,
   TrendingUp,
-} from 'lucide-react';
-import { Button } from '@/components/ui/Button';
+} from 'lucide-react-native';
+import { useTheme } from '@/contexts/ThemeContext';
+import { hapticLight } from '@/lib/haptics';
+import { FONTS } from '@/lib/theme';
 import { formatINR } from '@/utils/currency';
 
 export interface BalanceCardProps {
@@ -20,7 +23,7 @@ export interface BalanceCardProps {
   onToggleHide: () => void;
   onAddIncome: () => void;
   onAddExpense: () => void;
-  // onRecordEMI?: () => void;
+  onRecordEMI?: () => void;
 }
 
 export function BalanceCard({
@@ -32,101 +35,272 @@ export function BalanceCard({
   onToggleHide,
   onAddIncome,
   onAddExpense,
+  onRecordEMI,
 }: BalanceCardProps) {
-  const prefersReduced = useReducedMotion();
+  const { isDark, colors } = useTheme();
+  const cardBg = isDark ? '#171717' : '#000000';
+  const cardBorder = isDark ? colors.border : '#000000';
 
   return (
-    <motion.section
-      initial={prefersReduced ? false : { opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: prefersReduced ? 0 : 0.22 }}
-      aria-label="Available Balance Summary"
-      className="rounded-[24px] border border-border bg-black text-white dark:bg-[#171717] dark:text-white p-6 sm:p-8 shadow-card dark:shadow-card-dark"
+    <Animated.View
+      entering={FadeInDown.duration(240)}
+      style={{
+        borderRadius: 24,
+        borderWidth: 1,
+        borderColor: cardBorder,
+        backgroundColor: cardBg,
+        padding: 22,
+        gap: 18,
+      }}
     >
-      <div className="flex items-start justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold uppercase tracking-widest text-white/65">
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'flex-start',
+          justifyContent: 'space-between',
+          gap: 12,
+        }}
+      >
+        <View style={{ flex: 1, gap: 6 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text
+              style={{
+                fontFamily: FONTS.semibold,
+                fontSize: 11,
+                letterSpacing: 1.2,
+                textTransform: 'uppercase',
+                color: 'rgba(255,255,255,0.68)',
+              }}
+            >
               Available Balance
-            </span>
-            <span className="rounded-full border border-white/20 px-2.5 py-0.5 text-[11px] font-medium text-white/80">
-              {monthLabel}
-            </span>
-          </div>
+            </Text>
+            <View
+              style={{
+                borderRadius: 9999,
+                borderWidth: 1,
+                borderColor: 'rgba(255,255,255,0.22)',
+                paddingHorizontal: 10,
+                paddingVertical: 2,
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: FONTS.medium,
+                  fontSize: 11,
+                  color: 'rgba(255,255,255,0.85)',
+                }}
+              >
+                {monthLabel}
+              </Text>
+            </View>
+          </View>
 
-          <motion.div
-            key={`${availableBalancePaise}-${hideBalances}`}
-            initial={prefersReduced ? false : { opacity: 0.4, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: prefersReduced ? 0 : 0.18 }}
-            className="pt-2 text-[34px] leading-tight sm:text-[44px] lg:text-[48px] font-extrabold tracking-tight tabular-nums"
+          <Text
+            style={{
+              fontFamily: FONTS.extrabold,
+              fontSize: 36,
+              lineHeight: 42,
+              color: '#FFFFFF',
+              fontVariant: ['tabular-nums'],
+            }}
           >
             {formatINR(availableBalancePaise, { hideValue: hideBalances })}
-          </motion.div>
-        </div>
+          </Text>
+        </View>
 
-        <button
-          type="button"
-          onClick={onToggleHide}
-          aria-label={hideBalances ? 'Reveal financial amounts' : 'Hide financial amounts'}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+        <Pressable
+          onPress={onToggleHide}
+          accessibilityLabel={
+            hideBalances ? 'Reveal financial amounts' : 'Hide financial amounts'
+          }
+          style={({ pressed }) => ({
+            height: 44,
+            width: 44,
+            borderRadius: 9999,
+            borderWidth: 1,
+            borderColor: 'rgba(255,255,255,0.22)',
+            backgroundColor: 'rgba(255,255,255,0.1)',
+            alignItems: 'center',
+            justifyContent: 'center',
+            opacity: pressed ? 0.75 : 1,
+          })}
         >
           {hideBalances ? (
-            <EyeOff className="h-4 w-4" />
+            <EyeOff size={18} color="#FFFFFF" />
           ) : (
-            <Eye className="h-4 w-4" />
+            <Eye size={18} color="#FFFFFF" />
           )}
-        </button>
-      </div>
+        </Pressable>
+      </View>
 
-      <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-white/15 pt-4 text-xs sm:text-sm text-white/75">
-        <div className="flex items-center gap-1.5">
-          <span>Opening carried forward:</span>
-          <strong className="font-semibold text-white tabular-nums">
+      <View
+        style={{
+          borderTopWidth: 1,
+          borderTopColor: 'rgba(255,255,255,0.14)',
+          paddingTop: 14,
+          gap: 6,
+        }}
+      >
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <Text
+            style={{
+              fontFamily: FONTS.regular,
+              fontSize: 12,
+              color: 'rgba(255,255,255,0.72)',
+            }}
+          >
+            Opening carried forward
+          </Text>
+          <Text
+            style={{
+              fontFamily: FONTS.semibold,
+              fontSize: 13,
+              color: '#FFFFFF',
+              fontVariant: ['tabular-nums'],
+            }}
+          >
             {formatINR(openingBalancePaise, { hideValue: hideBalances })}
-          </strong>
-        </div>
-        <div className="flex items-center gap-1.5">
-          {netCashFlowPaise >= 0 ? (
-            <TrendingUp className="h-4 w-4 text-white" aria-hidden="true" />
-          ) : (
-            <TrendingDown className="h-4 w-4 text-white" aria-hidden="true" />
-          )}
-          <span>Monthly net cash flow:</span>
-          <strong className="font-semibold text-white tabular-nums">
+          </Text>
+        </View>
+
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            {netCashFlowPaise >= 0 ? (
+              <TrendingUp size={14} color="#FFFFFF" />
+            ) : (
+              <TrendingDown size={14} color="#FFFFFF" />
+            )}
+            <Text
+              style={{
+                fontFamily: FONTS.regular,
+                fontSize: 12,
+                color: 'rgba(255,255,255,0.72)',
+              }}
+            >
+              Monthly net cash flow
+            </Text>
+          </View>
+          <Text
+            style={{
+              fontFamily: FONTS.semibold,
+              fontSize: 13,
+              color: '#FFFFFF',
+              fontVariant: ['tabular-nums'],
+            }}
+          >
             {formatINR(netCashFlowPaise, {
               showSign: true,
               hideValue: hideBalances,
             })}
-          </strong>
-        </div>
-      </div>
+          </Text>
+        </View>
+      </View>
 
-      <div className="mt-6 flex flex-wrap items-center gap-2.5">
-        <Button
-          onClick={onAddExpense}
-          className="bg-white text-black hover:bg-white/90 flex-1 sm:flex-none"
-          leftIcon={<ArrowUpRight className="h-4 w-4" />}
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Pressable
+          onPress={() => {
+            void hapticLight();
+            onAddExpense();
+          }}
+          style={({ pressed }) => ({
+            flex: 1,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
+            minHeight: 44,
+            borderRadius: 9999,
+            backgroundColor: '#FFFFFF',
+            opacity: pressed ? 0.85 : 1,
+          })}
         >
-          Add Expense
-        </Button>
-        <Button
-          onClick={onAddIncome}
-          variant="outline"
-          className="border-white/30 bg-transparent text-white hover:bg-white/15 flex-1 sm:flex-none"
-          leftIcon={<ArrowDownLeft className="h-4 w-4" />}
+          <ArrowUpRight size={16} color="#000000" />
+          <Text
+            style={{
+              fontFamily: FONTS.bold,
+              fontSize: 13,
+              color: '#000000',
+            }}
+          >
+            Add Expense
+          </Text>
+        </Pressable>
+
+        <Pressable
+          onPress={() => {
+            void hapticLight();
+            onAddIncome();
+          }}
+          style={({ pressed }) => ({
+            flex: 1,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
+            minHeight: 44,
+            borderRadius: 9999,
+            borderWidth: 1,
+            borderColor: 'rgba(255,255,255,0.32)',
+            backgroundColor: 'transparent',
+            opacity: pressed ? 0.75 : 1,
+          })}
         >
-          Add Income
-        </Button>
-        {/* <Button
-          onClick={onRecordEMI}
-          variant="outline"
-          className="border-white/30 bg-transparent text-white hover:bg-white/15 w-full sm:w-auto"
-          leftIcon={<CalendarClock className="h-4 w-4" />}
+          <ArrowDownLeft size={16} color="#FFFFFF" />
+          <Text
+            style={{
+              fontFamily: FONTS.bold,
+              fontSize: 13,
+              color: '#FFFFFF',
+            }}
+          >
+            Add Income
+          </Text>
+        </Pressable>
+      </View>
+
+      {onRecordEMI && (
+        <Pressable
+          onPress={() => {
+            void hapticLight();
+            onRecordEMI();
+          }}
+          style={({ pressed }) => ({
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
+            minHeight: 40,
+            borderRadius: 9999,
+            borderWidth: 1,
+            borderColor: 'rgba(255,255,255,0.2)',
+            backgroundColor: 'rgba(255,255,255,0.06)',
+            opacity: pressed ? 0.75 : 1,
+          })}
         >
-          Record EMI Payment
-        </Button> */}
-      </div>
-    </motion.section>
+          <CalendarClock size={15} color="#FFFFFF" />
+          <Text
+            style={{
+              fontFamily: FONTS.semibold,
+              fontSize: 12,
+              color: '#FFFFFF',
+            }}
+          >
+            Record EMI Payment
+          </Text>
+        </Pressable>
+      )}
+    </Animated.View>
   );
 }

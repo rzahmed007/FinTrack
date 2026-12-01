@@ -1,8 +1,15 @@
-import { motion, useReducedMotion } from 'framer-motion';
-import { AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { useEffect } from 'react';
+import { Text, View } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import { AlertTriangle, CheckCircle2 } from 'lucide-react-native';
 import { Badge } from '@/components/ui/Badge';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
-import { cn } from '@/lib/utils';
+import { useTheme } from '@/contexts/ThemeContext';
+import { FONTS } from '@/lib/theme';
 import { formatINR } from '@/utils/currency';
 
 export interface BudgetProgressCardProps {
@@ -28,76 +35,156 @@ export function BudgetProgressCard({
   hasZeroBudget = false,
   hideBalances = false,
 }: BudgetProgressCardProps) {
-  const prefersReduced = useReducedMotion();
+  const { colors } = useTheme();
   const clampedWidth = Math.min(100, Math.max(0, utilizationPct));
+  const widthPct = useSharedValue(clampedWidth);
+
+  useEffect(() => {
+    widthPct.value = withTiming(clampedWidth, { duration: 280 });
+  }, [clampedWidth, widthPct]);
+
+  const barStyle = useAnimatedStyle(() => ({
+    width: `${widthPct.value}%`,
+  }));
 
   return (
-    <div className="rounded-[24px] border border-border bg-surface p-5 shadow-card dark:shadow-card-dark space-y-3.5">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
+    <View
+      style={{
+        borderRadius: 24,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.card,
+        padding: 18,
+        gap: 14,
+      }}
+    >
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 10,
+        }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
           {icon && (
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-surface-secondary">
-              <CategoryIcon icon={icon} className="h-4 w-4" />
-            </div>
+            <View
+              style={{
+                height: 36,
+                width: 36,
+                borderRadius: 9999,
+                borderWidth: 1,
+                borderColor: colors.border,
+                backgroundColor: colors.surface,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <CategoryIcon icon={icon} size={16} color={colors.text} />
+            </View>
           )}
-          <div className="min-w-0">
-            <h4 className="truncate text-sm font-bold text-foreground">
+          <View style={{ flex: 1 }}>
+            <Text
+              numberOfLines={1}
+              style={{
+                fontFamily: FONTS.bold,
+                fontSize: 14,
+                color: colors.text,
+              }}
+            >
               {title}
-            </h4>
-            <p className="text-xs text-muted-foreground tabular-nums">
+            </Text>
+            <Text
+              style={{
+                fontFamily: FONTS.regular,
+                fontSize: 12,
+                color: colors.textSecondary,
+                fontVariant: ['tabular-nums'],
+              }}
+            >
               {hasZeroBudget
                 ? 'No budget allocated'
                 : `Allocated: ${formatINR(allocatedPaise, { hideValue: hideBalances })}`}
-            </p>
-          </div>
-        </div>
+            </Text>
+          </View>
+        </View>
 
         {isOverspent ? (
-          <Badge variant="striped" className="gap-1">
-            <AlertTriangle className="h-3 w-3" />
+          <Badge
+            variant="striped"
+            icon={<AlertTriangle size={11} color={colors.text} />}
+          >
             Overspent
           </Badge>
         ) : (
-          <Badge variant="default" className="gap-1">
-            <CheckCircle2 className="h-3 w-3" />
+          <Badge
+            variant="default"
+            icon={<CheckCircle2 size={11} color={colors.text} />}
+          >
             {Math.round(utilizationPct)}%
           </Badge>
         )}
-      </div>
+      </View>
 
-      <div
-        className="h-2.5 w-full overflow-hidden rounded-full bg-surface-secondary border border-border/60"
-        role="progressbar"
-        aria-valuenow={Math.round(clampedWidth)}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-label={`${title} budget usage`}
+      <View
+        style={{
+          height: 10,
+          width: '100%',
+          overflow: 'hidden',
+          borderRadius: 9999,
+          borderWidth: 1,
+          borderColor: colors.border,
+          backgroundColor: colors.surface,
+        }}
       >
-        <motion.div
-          initial={prefersReduced ? false : { width: 0 }}
-          animate={{ width: `${clampedWidth}%` }}
-          transition={{ duration: prefersReduced ? 0 : 0.28, ease: 'easeOut' }}
-          className={cn(
-            'h-full rounded-full',
-            isOverspent ? 'bg-foreground pattern-stripes' : 'bg-foreground',
-          )}
+        <Animated.View
+          style={[
+            {
+              height: '100%',
+              borderRadius: 9999,
+              backgroundColor: colors.primary,
+              opacity: isOverspent ? 0.78 : 1,
+            },
+            barStyle,
+          ]}
         />
-      </div>
+      </View>
 
-      <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
-        <span className="text-muted-foreground">
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 8,
+        }}
+      >
+        <Text
+          style={{
+            fontFamily: FONTS.regular,
+            fontSize: 12,
+            color: colors.textSecondary,
+            fontVariant: ['tabular-nums'],
+          }}
+        >
           Spent:{' '}
-          <strong className="font-semibold text-foreground">
+          <Text style={{ fontFamily: FONTS.bold, color: colors.text }}>
             {formatINR(actualPaise, { hideValue: hideBalances })}
-          </strong>
-        </span>
-        <span className="text-muted-foreground">
+          </Text>
+        </Text>
+        <Text
+          style={{
+            fontFamily: FONTS.regular,
+            fontSize: 12,
+            color: colors.textSecondary,
+            fontVariant: ['tabular-nums'],
+          }}
+        >
           {remainingPaise >= 0 ? 'Remaining: ' : 'Exceeded by: '}
-          <strong className="font-semibold text-foreground">
+          <Text style={{ fontFamily: FONTS.bold, color: colors.text }}>
             {formatINR(Math.abs(remainingPaise), { hideValue: hideBalances })}
-          </strong>
-        </span>
-      </div>
-    </div>
+          </Text>
+        </Text>
+      </View>
+    </View>
   );
 }

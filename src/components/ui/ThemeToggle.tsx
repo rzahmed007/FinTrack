@@ -1,34 +1,45 @@
-import { Moon, Sun } from 'lucide-react';
+import { Pressable, Text } from 'react-native';
+import { Moon, Sun } from 'lucide-react-native';
 import { useTheme } from '@/contexts/ThemeContext';
-import { cn } from '@/lib/utils';
+import { FONTS } from '@/lib/theme';
 
-export interface ThemeToggleProps {
-  showLabel?: boolean;
-  className?: string;
-}
-
-export function ThemeToggle({ showLabel = false, className }: ThemeToggleProps) {
-  const { theme, toggleTheme } = useTheme();
-  const isDark = theme === 'dark';
+export function ThemeToggle({ showLabel = false }: { showLabel?: boolean }) {
+  const { theme, colors, toggleTheme } = useTheme();
 
   return (
-    <button
-      type="button"
-      onClick={toggleTheme}
-      aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-      className={cn(
-        'inline-flex items-center justify-center gap-2 rounded-full border border-border bg-surface text-foreground transition-colors duration-150 hover:bg-surface-hover',
-        'min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground',
-        showLabel ? 'px-4 py-2 text-xs font-semibold' : 'h-11 w-11',
-        className,
-      )}
+    <Pressable
+      onPress={toggleTheme}
+      accessibilityLabel={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+        minHeight: 40,
+        paddingHorizontal: showLabel ? 14 : 10,
+        borderRadius: 9999,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.card,
+        opacity: pressed ? 0.75 : 1,
+      })}
     >
-      {isDark ? (
-        <Sun className="h-4 w-4 shrink-0" />
+      {theme === 'light' ? (
+        <Moon size={16} color={colors.text} />
       ) : (
-        <Moon className="h-4 w-4 shrink-0" />
+        <Sun size={16} color={colors.text} />
       )}
-      {showLabel && <span>{isDark ? 'Light mode' : 'Dark mode'}</span>}
-    </button>
+      {showLabel && (
+        <Text
+          style={{
+            fontFamily: FONTS.semibold,
+            fontSize: 12,
+            color: colors.text,
+          }}
+        >
+          {theme === 'light' ? 'Dark' : 'Light'}
+        </Text>
+      )}
+    </Pressable>
   );
 }

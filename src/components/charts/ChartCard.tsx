@@ -1,47 +1,64 @@
-import React from 'react';
-import { cn } from '@/lib/utils';
-
-export interface ChartCardProps {
-  title: string;
-  subtitle?: string;
-  rightSlot?: React.ReactNode;
-  children: React.ReactNode;
-  footer?: React.ReactNode;
-  className?: string;
-}
+import { Text, View } from 'react-native';
+import { useTheme } from '@/contexts/ThemeContext';
+import { FONTS } from '@/lib/theme';
 
 export function ChartCard({
   title,
   subtitle,
   rightSlot,
   children,
-  footer,
-  className,
-}: ChartCardProps) {
+}: {
+  title: string;
+  subtitle?: string;
+  rightSlot?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const { colors } = useTheme();
+
   return (
-    <section
-      className={cn(
-        'rounded-[24px] border border-border bg-surface p-5 sm:p-6 shadow-card dark:shadow-card-dark flex flex-col',
-        className,
-      )}
+    <View
+      style={{
+        borderRadius: 24,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.card,
+        padding: 18,
+        gap: 14,
+      }}
     >
-      <div className="mb-4 flex items-start justify-between gap-3">
-        <div>
-          <h3 className="text-base sm:text-lg font-bold tracking-tight text-foreground">
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'flex-start',
+          justifyContent: 'space-between',
+          gap: 10,
+        }}
+      >
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text
+            style={{
+              fontFamily: FONTS.bold,
+              fontSize: 16,
+              color: colors.text,
+            }}
+          >
             {title}
-          </h3>
+          </Text>
           {subtitle && (
-            <p className="mt-0.5 text-xs text-muted-foreground">{subtitle}</p>
+            <Text
+              style={{
+                fontFamily: FONTS.regular,
+                fontSize: 12,
+                color: colors.textSecondary,
+              }}
+            >
+              {subtitle}
+            </Text>
           )}
-        </div>
-        {rightSlot && <div className="shrink-0">{rightSlot}</div>}
-      </div>
-
-      <div className="flex-1 min-h-[220px] w-full">{children}</div>
-
-      {footer && (
-        <div className="mt-4 border-t border-border pt-3">{footer}</div>
-      )}
-    </section>
+        </View>
+        {rightSlot}
+      </View>
+      <View>{children}</View>
+    </View>
   );
 }

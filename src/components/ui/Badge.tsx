@@ -1,29 +1,71 @@
-import React from 'react';
-import { cn } from '@/lib/utils';
+import { Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useTheme } from '@/contexts/ThemeContext';
+import { FONTS } from '@/lib/theme';
 
 export type BadgeVariant = 'default' | 'solid' | 'outline' | 'striped';
 
 export function Badge({
   children,
   variant = 'default',
-  className,
+  icon,
+  style,
 }: {
   children: React.ReactNode;
   variant?: BadgeVariant;
-  className?: string;
+  icon?: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
 }) {
+  const { colors } = useTheme();
+
+  const backgroundColor =
+    variant === 'solid'
+      ? colors.primary
+      : variant === 'default'
+        ? colors.surface
+        : variant === 'striped'
+          ? colors.stripeTint
+          : 'transparent';
+
+  const borderColor =
+    variant === 'solid'
+      ? 'transparent'
+      : variant === 'outline' || variant === 'striped'
+        ? colors.textSecondary
+        : colors.border;
+
+  const textColor =
+    variant === 'solid' ? colors.primaryForeground : colors.text;
+
   return (
-    <span
-      className={cn(
-        'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-wide whitespace-nowrap',
-        variant === 'default' && 'bg-surface-secondary text-foreground border border-border',
-        variant === 'solid' && 'bg-primary text-primary-foreground',
-        variant === 'outline' && 'border border-foreground/40 text-foreground bg-transparent',
-        variant === 'striped' && 'border border-foreground/50 text-foreground pattern-stripes',
-        className,
-      )}
+    <View
+      style={[
+        {
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 4,
+          borderRadius: 9999,
+          paddingHorizontal: 10,
+          paddingVertical: 3,
+          backgroundColor,
+          borderWidth: variant === 'solid' ? 0 : 1,
+          borderColor,
+          borderStyle: variant === 'striped' ? 'dashed' : 'solid',
+        },
+        style,
+      ]}
     >
-      {children}
-    </span>
+      {icon}
+      <Text
+        numberOfLines={1}
+        style={{
+          color: textColor,
+          fontFamily: FONTS.semibold,
+          fontSize: 11,
+          letterSpacing: 0.3,
+        }}
+      >
+        {children}
+      </Text>
+    </View>
   );
 }

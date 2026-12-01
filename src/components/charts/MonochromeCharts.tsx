@@ -1,196 +1,9 @@
-import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import { Text, View, useWindowDimensions } from 'react-native';
+import { BarChart, LineChart, PieChart } from 'react-native-gifted-charts';
 import { useTheme } from '@/contexts/ThemeContext';
+import { FONTS } from '@/lib/theme';
 import type { CategoryBreakdownItem, YearlyMonthRow } from '@/utils/calculations';
 import { formatINR } from '@/utils/currency';
-
-function useGrayscalePalette() {
-  const { theme } = useTheme();
-  if (theme === 'dark') {
-    return {
-      primary: '#FFFFFF',
-      secondary: '#A3A3A3',
-      tertiary: '#737373',
-      grid: '#2A2A2A',
-      axis: '#A3A3A3',
-      tooltipBg: '#171717',
-      tooltipBorder: '#303030',
-      tooltipText: '#FFFFFF',
-      slices: ['#FFFFFF', '#D4D4D4', '#A3A3A3', '#737373', '#525252', '#383838'],
-    };
-  }
-  return {
-    primary: '#000000',
-    secondary: '#525252',
-    tertiary: '#A3A3A3',
-    grid: '#E5E5E5',
-    axis: '#737373',
-    tooltipBg: '#FFFFFF',
-    tooltipBorder: '#E5E5E5',
-    tooltipText: '#171717',
-    slices: ['#000000', '#333333', '#666666', '#8C8C8C', '#B3B3B3', '#D9D9D9'],
-  };
-}
-
-export function SpendingTrendChart({
-  data,
-  hideBalances = false,
-}: {
-  data: Array<{ day: number; label: string; expensePaise: number; incomePaise: number }>;
-  hideBalances?: boolean;
-}) {
-  const palette = useGrayscalePalette();
-
-  const chartData = data.map((d) => ({
-    label: d.label,
-    expense: d.expensePaise,
-    income: d.incomePaise,
-  }));
-
-  return (
-    <ResponsiveContainer width="100%" height={230}>
-      <AreaChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-        <defs>
-          <linearGradient id="ftExpenseGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="5%" stopColor={palette.primary} stopOpacity={0.22} />
-            <stop offset="95%" stopColor={palette.primary} stopOpacity={0.0} />
-          </linearGradient>
-        </defs>
-        <CartesianGrid strokeDasharray="3 3" stroke={palette.grid} vertical={false} />
-        <XAxis
-          dataKey="label"
-          tick={{ fill: palette.axis, fontSize: 11 }}
-          axisLine={false}
-          tickLine={false}
-          interval="preserveStartEnd"
-          minTickGap={16}
-        />
-        <YAxis
-          tick={{ fill: palette.axis, fontSize: 11 }}
-          axisLine={false}
-          tickLine={false}
-          width={56}
-          tickFormatter={(v: number) =>
-            hideBalances ? '••' : formatINR(v, { compact: true })
-          }
-        />
-        <Tooltip
-          contentStyle={{
-            backgroundColor: palette.tooltipBg,
-            borderColor: palette.tooltipBorder,
-            borderRadius: '14px',
-            color: palette.tooltipText,
-            fontSize: '12px',
-          }}
-          formatter={(value) => [
-            formatINR(Number(value ?? 0), { hideValue: hideBalances }),
-            'Spent',
-          ]}
-          labelFormatter={(label) => `Day ${String(label)}`}
-        />
-        <Area
-          type="monotone"
-          dataKey="expense"
-          stroke={palette.primary}
-          strokeWidth={2}
-          fill="url(#ftExpenseGrad)"
-          activeDot={{ r: 4, fill: palette.primary }}
-        />
-      </AreaChart>
-    </ResponsiveContainer>
-  );
-}
-
-export function CategoryBreakdownChart({
-  items,
-  hideBalances = false,
-}: {
-  items: CategoryBreakdownItem[];
-  hideBalances?: boolean;
-}) {
-  const palette = useGrayscalePalette();
-  const topItems = items.slice(0, 6);
-
-  return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 items-center gap-4">
-      <div className="h-[200px] w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
-            <Pie
-              data={topItems}
-              dataKey="totalPaise"
-              nameKey="categoryName"
-              innerRadius={54}
-              outerRadius={82}
-              paddingAngle={2}
-              stroke="none"
-            >
-              {topItems.map((_, idx) => (
-                <Cell
-                  key={idx}
-                  fill={palette.slices[idx % palette.slices.length]}
-                />
-              ))}
-            </Pie>
-            <Tooltip
-              contentStyle={{
-                backgroundColor: palette.tooltipBg,
-                borderColor: palette.tooltipBorder,
-                borderRadius: '14px',
-                color: palette.tooltipText,
-                fontSize: '12px',
-              }}
-              formatter={(value) =>
-                formatINR(Number(value ?? 0), { hideValue: hideBalances })
-              }
-            />
-          </PieChart>
-        </ResponsiveContainer>
-      </div>
-
-      <ul className="space-y-2 text-xs">
-        {topItems.map((item, idx) => (
-          <li
-            key={item.categoryId}
-            className="flex items-center justify-between gap-2"
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <span
-                className="h-2.5 w-2.5 shrink-0 rounded-full"
-                style={{
-                  backgroundColor: palette.slices[idx % palette.slices.length],
-                }}
-              />
-              <span className="truncate font-medium text-foreground">
-                {item.categoryName}
-              </span>
-            </div>
-            <div className="flex items-center gap-2 shrink-0 tabular-nums">
-              <span className="font-bold text-foreground">
-                {formatINR(item.totalPaise, { hideValue: hideBalances })}
-              </span>
-              <span className="text-muted-foreground w-10 text-right">
-                {item.percentage}%
-              </span>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
 
 const MONTH_SHORT = [
   'Jan',
@@ -207,6 +20,227 @@ const MONTH_SHORT = [
   'Dec',
 ];
 
+export function SpendingTrendChart({
+  data,
+  hideBalances = false,
+}: {
+  data: { day: number; label: string; expensePaise: number; incomePaise: number }[];
+  hideBalances?: boolean;
+}) {
+  const { colors } = useTheme();
+  const { width } = useWindowDimensions();
+  const chartWidth = Math.max(220, width - 116);
+
+  const maxPaise = data.reduce((m, d) => Math.max(m, d.expensePaise), 0);
+  const maxValue = maxPaise > 0 ? maxPaise / 100 : 1000;
+
+  const lineData = data.map((d) => ({
+    value: d.expensePaise / 100,
+    label: d.day === 1 || d.day % 5 === 0 || d.day === data.length ? d.label : '',
+    dataPointText: '',
+  }));
+
+  const spacing = Math.max(8, Math.floor(chartWidth / Math.max(1, data.length)));
+
+  return (
+    <View style={{ overflow: 'hidden', paddingTop: 6 }}>
+      <LineChart
+        areaChart
+        curved
+        data={lineData}
+        width={chartWidth}
+        height={180}
+        maxValue={maxValue * 1.15}
+        noOfSections={4}
+        spacing={spacing}
+        initialSpacing={8}
+        endSpacing={8}
+        thickness={2}
+        color={colors.primary}
+        startFillColor={colors.primary}
+        endFillColor={colors.background}
+        startOpacity={0.22}
+        endOpacity={0.0}
+        hideDataPoints
+        rulesColor={colors.grid}
+        rulesType="dashed"
+        xAxisColor={colors.border}
+        yAxisColor="transparent"
+        yAxisTextStyle={{
+          color: colors.textSecondary,
+          fontSize: 10,
+          fontFamily: FONTS.medium,
+        }}
+        xAxisLabelTextStyle={{
+          color: colors.textSecondary,
+          fontSize: 10,
+          fontFamily: FONTS.medium,
+        }}
+        formatYLabel={(val) => {
+          if (hideBalances) return '••';
+          const num = parseFloat(val);
+          if (!Number.isFinite(num)) return '₹0';
+          return formatINR(Math.round(num * 100), { compact: true });
+        }}
+        pointerConfig={{
+          pointerStripColor: colors.textSecondary,
+          pointerStripWidth: 1,
+          pointerColor: colors.primary,
+          radius: 4,
+          pointerLabelWidth: 110,
+          pointerLabelHeight: 44,
+          activatePointersOnLongPress: false,
+          autoAdjustPointerLabelPosition: true,
+          pointerLabelComponent: (items: { value?: number }[]) => {
+            const v = items[0]?.value ?? 0;
+            return (
+              <View
+                style={{
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  backgroundColor: colors.card,
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                }}
+              >
+                <Text
+                  style={{
+                    fontFamily: FONTS.bold,
+                    fontSize: 11,
+                    color: colors.text,
+                    fontVariant: ['tabular-nums'],
+                  }}
+                >
+                  {formatINR(Math.round(v * 100), { hideValue: hideBalances })}
+                </Text>
+              </View>
+            );
+          },
+        }}
+      />
+    </View>
+  );
+}
+
+export function CategoryBreakdownChart({
+  items,
+  hideBalances = false,
+}: {
+  items: CategoryBreakdownItem[];
+  hideBalances?: boolean;
+}) {
+  const { colors } = useTheme();
+  const topItems = items.slice(0, 6);
+
+  const pieData = topItems.map((item, idx) => ({
+    value: Math.max(1, item.totalPaise),
+    color: colors.chartPalette[idx % colors.chartPalette.length],
+    text: `${Math.round(item.percentage)}%`,
+  }));
+
+  const totalPaise = topItems.reduce((sum, i) => sum + i.totalPaise, 0);
+
+  return (
+    <View style={{ gap: 16 }}>
+      <View style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: 4 }}>
+        <PieChart
+          donut
+          data={pieData}
+          radius={76}
+          innerRadius={50}
+          innerCircleColor={colors.card}
+          centerLabelComponent={() => (
+            <View style={{ alignItems: 'center', justifyContent: 'center' }}>
+              <Text
+                style={{
+                  fontFamily: FONTS.semibold,
+                  fontSize: 10,
+                  textTransform: 'uppercase',
+                  color: colors.textSecondary,
+                }}
+              >
+                Total
+              </Text>
+              <Text
+                style={{
+                  fontFamily: FONTS.extrabold,
+                  fontSize: 13,
+                  color: colors.text,
+                  fontVariant: ['tabular-nums'],
+                }}
+              >
+                {formatINR(totalPaise, { compact: true, hideValue: hideBalances })}
+              </Text>
+            </View>
+          )}
+        />
+      </View>
+
+      <View style={{ gap: 8 }}>
+        {topItems.map((item, idx) => (
+          <View
+            key={item.categoryId}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+            }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+              <View
+                style={{
+                  height: 10,
+                  width: 10,
+                  borderRadius: 9999,
+                  backgroundColor:
+                    colors.chartPalette[idx % colors.chartPalette.length],
+                }}
+              />
+              <Text
+                numberOfLines={1}
+                style={{
+                  fontFamily: FONTS.medium,
+                  fontSize: 13,
+                  color: colors.text,
+                  flex: 1,
+                }}
+              >
+                {item.categoryName}
+              </Text>
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Text
+                style={{
+                  fontFamily: FONTS.bold,
+                  fontSize: 13,
+                  color: colors.text,
+                  fontVariant: ['tabular-nums'],
+                }}
+              >
+                {formatINR(item.totalPaise, { hideValue: hideBalances })}
+              </Text>
+              <Text
+                style={{
+                  fontFamily: FONTS.medium,
+                  fontSize: 12,
+                  color: colors.textSecondary,
+                  width: 42,
+                  textAlign: 'right',
+                  fontVariant: ['tabular-nums'],
+                }}
+              >
+                {item.percentage}%
+              </Text>
+            </View>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
 export function IncomeVsExpenseBarChart({
   months,
   hideBalances = false,
@@ -214,59 +248,105 @@ export function IncomeVsExpenseBarChart({
   months: YearlyMonthRow[];
   hideBalances?: boolean;
 }) {
-  const palette = useGrayscalePalette();
+  const { colors } = useTheme();
+  const { width } = useWindowDimensions();
+  const chartWidth = Math.max(220, width - 116);
 
-  const data = months.map((m) => ({
-    name: MONTH_SHORT[m.month - 1],
-    income: m.incomePaise,
-    expenses: m.expensesPaise,
-  }));
+  const barData = months.flatMap((m) => [
+    {
+      value: m.incomePaise / 100,
+      label: MONTH_SHORT[m.month - 1],
+      spacing: 3,
+      labelWidth: 26,
+      frontColor: colors.primary,
+    },
+    {
+      value: m.expensesPaise / 100,
+      frontColor: colors.textSecondary,
+    },
+  ]);
+
+  const maxPaise = months.reduce(
+    (max, m) => Math.max(max, m.incomePaise, m.expensesPaise),
+    0,
+  );
+  const maxValue = maxPaise > 0 ? (maxPaise / 100) * 1.15 : 1000;
 
   return (
-    <ResponsiveContainer width="100%" height={260}>
-      <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke={palette.grid} vertical={false} />
-        <XAxis
-          dataKey="name"
-          tick={{ fill: palette.axis, fontSize: 11 }}
-          axisLine={false}
-          tickLine={false}
-        />
-        <YAxis
-          tick={{ fill: palette.axis, fontSize: 11 }}
-          axisLine={false}
-          tickLine={false}
-          width={56}
-          tickFormatter={(v: number) =>
-            hideBalances ? '••' : formatINR(v, { compact: true })
-          }
-        />
-        <Tooltip
-          contentStyle={{
-            backgroundColor: palette.tooltipBg,
-            borderColor: palette.tooltipBorder,
-            borderRadius: '14px',
-            color: palette.tooltipText,
-            fontSize: '12px',
+    <View style={{ gap: 12 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <View
+            style={{
+              height: 10,
+              width: 10,
+              borderRadius: 3,
+              backgroundColor: colors.primary,
+            }}
+          />
+          <Text
+            style={{
+              fontFamily: FONTS.semibold,
+              fontSize: 12,
+              color: colors.text,
+            }}
+          >
+            Income
+          </Text>
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <View
+            style={{
+              height: 10,
+              width: 10,
+              borderRadius: 3,
+              backgroundColor: colors.textSecondary,
+            }}
+          />
+          <Text
+            style={{
+              fontFamily: FONTS.semibold,
+              fontSize: 12,
+              color: colors.textSecondary,
+            }}
+          >
+            Expenses
+          </Text>
+        </View>
+      </View>
+
+      <View style={{ overflow: 'hidden' }}>
+        <BarChart
+          data={barData}
+          width={chartWidth}
+          height={190}
+          barWidth={9}
+          spacing={14}
+          roundedTop
+          noOfSections={4}
+          maxValue={maxValue}
+          rulesColor={colors.grid}
+          rulesType="dashed"
+          xAxisColor={colors.border}
+          yAxisColor="transparent"
+          yAxisTextStyle={{
+            color: colors.textSecondary,
+            fontSize: 10,
+            fontFamily: FONTS.medium,
           }}
-          formatter={(value, name) => [
-            formatINR(Number(value ?? 0), { hideValue: hideBalances }),
-            name === 'income' ? 'Income' : 'Expenses',
-          ]}
+          xAxisLabelTextStyle={{
+            color: colors.textSecondary,
+            fontSize: 10,
+            fontFamily: FONTS.medium,
+          }}
+          formatYLabel={(val) => {
+            if (hideBalances) return '••';
+            const num = parseFloat(val);
+            if (!Number.isFinite(num)) return '₹0';
+            return formatINR(Math.round(num * 100), { compact: true });
+          }}
         />
-        <Bar
-          dataKey="income"
-          fill={palette.primary}
-          radius={[6, 6, 0, 0]}
-          maxBarSize={22}
-        />
-        <Bar
-          dataKey="expenses"
-          fill={palette.tertiary}
-          radius={[6, 6, 0, 0]}
-          maxBarSize={22}
-        />
-      </BarChart>
-    </ResponsiveContainer>
+      </View>
+    </View>
   );
 }
