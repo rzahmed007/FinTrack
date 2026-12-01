@@ -1,4 +1,4 @@
-import { Pressable, Text, View } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import {
   ArrowDownLeft,
@@ -108,12 +108,13 @@ export function BalanceCard({
           </Text>
         </View>
 
-        <Pressable
+        <TouchableOpacity
+          activeOpacity={0.75}
           onPress={onToggleHide}
           accessibilityLabel={
             hideBalances ? 'Reveal financial amounts' : 'Hide financial amounts'
           }
-          style={({ pressed }) => ({
+          style={{
             height: 44,
             width: 44,
             borderRadius: 9999,
@@ -122,15 +123,14 @@ export function BalanceCard({
             backgroundColor: 'rgba(255,255,255,0.1)',
             alignItems: 'center',
             justifyContent: 'center',
-            opacity: pressed ? 0.75 : 1,
-          })}
+          }}
         >
           {hideBalances ? (
             <EyeOff size={18} color="#FFFFFF" />
           ) : (
             <Eye size={18} color="#FFFFFF" />
           )}
-        </Pressable>
+        </TouchableOpacity>
       </View>
 
       <View
@@ -209,12 +209,13 @@ export function BalanceCard({
       </View>
 
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Pressable
+        <TouchableOpacity
+          activeOpacity={0.85}
           onPress={() => {
             void hapticLight();
             onAddExpense();
           }}
-          style={({ pressed }) => ({
+          style={{
             flex: 1,
             flexDirection: 'row',
             alignItems: 'center',
@@ -223,8 +224,7 @@ export function BalanceCard({
             minHeight: 44,
             borderRadius: 9999,
             backgroundColor: '#FFFFFF',
-            opacity: pressed ? 0.85 : 1,
-          })}
+          }}
         >
           <ArrowUpRight size={16} color="#000000" />
           <Text
@@ -236,14 +236,15 @@ export function BalanceCard({
           >
             Add Expense
           </Text>
-        </Pressable>
+        </TouchableOpacity>
 
-        <Pressable
+        <TouchableOpacity
+          activeOpacity={0.75}
           onPress={() => {
             void hapticLight();
             onAddIncome();
           }}
-          style={({ pressed }) => ({
+          style={{
             flex: 1,
             flexDirection: 'row',
             alignItems: 'center',
@@ -254,8 +255,7 @@ export function BalanceCard({
             borderWidth: 1,
             borderColor: 'rgba(255,255,255,0.32)',
             backgroundColor: 'transparent',
-            opacity: pressed ? 0.75 : 1,
-          })}
+          }}
         >
           <ArrowDownLeft size={16} color="#FFFFFF" />
           <Text
@@ -267,16 +267,17 @@ export function BalanceCard({
           >
             Add Income
           </Text>
-        </Pressable>
+        </TouchableOpacity>
       </View>
 
       {onRecordEMI && (
-        <Pressable
+        <TouchableOpacity
+          activeOpacity={0.75}
           onPress={() => {
             void hapticLight();
             onRecordEMI();
           }}
-          style={({ pressed }) => ({
+          style={{
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'center',
@@ -286,8 +287,7 @@ export function BalanceCard({
             borderWidth: 1,
             borderColor: 'rgba(255,255,255,0.2)',
             backgroundColor: 'rgba(255,255,255,0.06)',
-            opacity: pressed ? 0.75 : 1,
-          })}
+          }}
         >
           <CalendarClock size={15} color="#FFFFFF" />
           <Text
@@ -299,7 +299,7 @@ export function BalanceCard({
           >
             Record EMI Payment
           </Text>
-        </Pressable>
+        </TouchableOpacity>
       )}
     </Animated.View>
   );

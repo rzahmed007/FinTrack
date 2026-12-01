@@ -1,4 +1,4 @@
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronLeft, Eye, EyeOff } from 'lucide-react-native';
@@ -50,11 +50,12 @@ export function MobileHeader({
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
         {showBack ? (
-          <Pressable
+          <TouchableOpacity
+            activeOpacity={0.75}
             onPress={() => router.back()}
             accessibilityLabel="Go back"
             hitSlop={8}
-            style={({ pressed }) => ({
+            style={{
               height: 40,
               width: 40,
               borderRadius: 9999,
@@ -63,11 +64,10 @@ export function MobileHeader({
               backgroundColor: colors.card,
               alignItems: 'center',
               justifyContent: 'center',
-              opacity: pressed ? 0.75 : 1,
-            })}
+            }}
           >
             <ChevronLeft size={20} color={colors.text} />
-          </Pressable>
+          </TouchableOpacity>
         ) : (
           <View
             style={{

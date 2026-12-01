@@ -1,4 +1,4 @@
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
   ArrowDownLeft,
@@ -195,13 +195,14 @@ export default function ProfileScreen() {
             {MODULE_LINKS.map((mod) => {
               const Icon = mod.icon;
               return (
-                <Pressable
+                <TouchableOpacity
                   key={mod.route}
+                  activeOpacity={0.75}
                   onPress={() => {
                     void hapticLight();
                     router.push(mod.route);
                   }}
-                  style={({ pressed }) => ({
+                  style={{
                     flexDirection: 'row',
                     alignItems: 'center',
                     justifyContent: 'space-between',
@@ -209,9 +210,9 @@ export default function ProfileScreen() {
                     borderRadius: 20,
                     borderWidth: 1,
                     borderColor: colors.border,
-                    backgroundColor: pressed ? colors.hover : colors.card,
+                    backgroundColor: colors.card,
                     padding: 14,
-                  })}
+                  }}
                 >
                   <View
                     style={{
@@ -258,7 +259,7 @@ export default function ProfileScreen() {
                     </View>
                   </View>
                   <ChevronRight size={18} color={colors.textSecondary} />
-                </Pressable>
+                </TouchableOpacity>
               );
             })}
           </View>

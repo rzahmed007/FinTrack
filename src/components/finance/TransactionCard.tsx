@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Text, TouchableOpacity, View } from 'react-native';
 import Swipeable, {
   type SwipeableMethods,
 } from 'react-native-gesture-handler/ReanimatedSwipeable';
@@ -38,14 +38,16 @@ export function TransactionCard({
   const isFixedExpense = !isIncome && category?.expenseGroup === 'fixed';
 
   const cardContent = (
-    <Pressable
+    <TouchableOpacity
+      activeOpacity={onEdit ? 0.78 : 1}
+      disabled={!onEdit}
       onPress={() => {
         if (onEdit) {
           void hapticLight();
           onEdit(transaction);
         }
       }}
-      style={({ pressed }) => ({
+      style={{
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
@@ -53,10 +55,10 @@ export function TransactionCard({
         borderRadius: 18,
         borderWidth: 1,
         borderColor: colors.border,
-        backgroundColor: pressed ? colors.hover : colors.card,
+        backgroundColor: colors.card,
         paddingHorizontal: 14,
         paddingVertical: 13,
-      })}
+      }}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
         <View
@@ -130,7 +132,7 @@ export function TransactionCard({
           )}
         </Text>
       </View>
-    </Pressable>
+    </TouchableOpacity>
   );
 
   if (!onEdit && !onDelete) {

@@ -1,4 +1,4 @@
-import { Pressable, View } from 'react-native';
+import { TouchableOpacity, View } from 'react-native';
 import { Tabs } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Home, ListOrdered, Plus, User, Wallet } from 'lucide-react-native';
@@ -75,13 +75,14 @@ export default function TabsLayout() {
                 justifyContent: 'center',
               }}
             >
-              <Pressable
+              <TouchableOpacity
+                activeOpacity={0.85}
                 onPress={() => {
                   void hapticLight();
                   openQuickAdd({ type: 'expense' });
                 }}
                 accessibilityLabel="Quick add transaction"
-                style={({ pressed }) => ({
+                style={{
                   height: 54,
                   width: 54,
                   borderRadius: 9999,
@@ -96,11 +97,10 @@ export default function TabsLayout() {
                   shadowRadius: 10,
                   shadowOffset: { width: 0, height: 4 },
                   elevation: 8,
-                  transform: [{ scale: pressed ? 0.94 : 1 }],
-                })}
+                }}
               >
                 <Plus size={26} color={colors.primaryForeground} strokeWidth={2.5} />
-              </Pressable>
+              </TouchableOpacity>
             </View>
           ),
         }}

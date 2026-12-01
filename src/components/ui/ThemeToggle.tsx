@@ -1,4 +1,4 @@
-import { Pressable, Text } from 'react-native';
+import { Text, TouchableOpacity } from 'react-native';
 import { Moon, Sun } from 'lucide-react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import { FONTS } from '@/lib/theme';
@@ -7,10 +7,11 @@ export function ThemeToggle({ showLabel = false }: { showLabel?: boolean }) {
   const { theme, colors, toggleTheme } = useTheme();
 
   return (
-    <Pressable
+    <TouchableOpacity
+      activeOpacity={0.75}
       onPress={toggleTheme}
       accessibilityLabel={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
-      style={({ pressed }) => ({
+      style={{
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
@@ -21,8 +22,7 @@ export function ThemeToggle({ showLabel = false }: { showLabel?: boolean }) {
         borderWidth: 1,
         borderColor: colors.border,
         backgroundColor: colors.card,
-        opacity: pressed ? 0.75 : 1,
-      })}
+      }}
     >
       {theme === 'light' ? (
         <Moon size={16} color={colors.text} />
@@ -40,6 +40,6 @@ export function ThemeToggle({ showLabel = false }: { showLabel?: boolean }) {
           {theme === 'light' ? 'Dark' : 'Light'}
         </Text>
       )}
-    </Pressable>
+    </TouchableOpacity>
   );
 }

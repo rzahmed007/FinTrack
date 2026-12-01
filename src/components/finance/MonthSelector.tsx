@@ -1,4 +1,4 @@
-import { Pressable, Text, View } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import { hapticSelection } from '@/lib/haptics';
@@ -29,24 +29,24 @@ export function MonthSelector({
         padding: 3,
       }}
     >
-      <Pressable
+      <TouchableOpacity
+        activeOpacity={0.7}
         onPress={() => {
           void hapticSelection();
           onChange(addMonthsToMonthYear(value, -1));
         }}
         accessibilityLabel="Previous month"
         hitSlop={6}
-        style={({ pressed }) => ({
+        style={{
           height: 32,
           width: 32,
           borderRadius: 9999,
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: pressed ? colors.hover : 'transparent',
-        })}
+        }}
       >
         <ChevronLeft size={16} color={colors.text} />
-      </Pressable>
+      </TouchableOpacity>
 
       <Text
         style={{
@@ -61,24 +61,24 @@ export function MonthSelector({
         {formatMonthYear(value.year, value.month, compact)}
       </Text>
 
-      <Pressable
+      <TouchableOpacity
+        activeOpacity={0.7}
         onPress={() => {
           void hapticSelection();
           onChange(addMonthsToMonthYear(value, 1));
         }}
         accessibilityLabel="Next month"
         hitSlop={6}
-        style={({ pressed }) => ({
+        style={{
           height: 32,
           width: 32,
           borderRadius: 9999,
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: pressed ? colors.hover : 'transparent',
-        })}
+        }}
       >
         <ChevronRight size={16} color={colors.text} />
-      </Pressable>
+      </TouchableOpacity>
     </View>
   );
 }

@@ -1,10 +1,10 @@
 import {
   ActivityIndicator,
-  Pressable,
   Text,
+  TouchableOpacity,
   View,
-  type PressableProps,
   type StyleProp,
+  type TouchableOpacityProps,
   type ViewStyle,
 } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -14,7 +14,7 @@ import { FONTS } from '@/lib/theme';
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'outline' | 'danger';
 export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon';
 
-export interface ButtonProps extends Omit<PressableProps, 'style'> {
+export interface ButtonProps extends Omit<TouchableOpacityProps, 'style'> {
   variant?: ButtonVariant;
   size?: ButtonSize;
   isLoading?: boolean;
@@ -70,13 +70,14 @@ export function Button({
   const fontSize = size === 'sm' ? 12 : size === 'lg' ? 15 : 14;
 
   return (
-    <Pressable
+    <TouchableOpacity
+      activeOpacity={0.8}
       disabled={isDisabled}
       onPress={(e) => {
         void hapticLight();
         onPress?.(e);
       }}
-      style={({ pressed }) => [
+      style={[
         {
           flexDirection: 'row',
           alignItems: 'center',
@@ -86,8 +87,7 @@ export function Button({
           backgroundColor: bgColor,
           borderWidth: variant === 'primary' || variant === 'ghost' ? 0 : 1,
           borderColor,
-          opacity: isDisabled ? 0.45 : pressed ? 0.82 : 1,
-          transform: [{ scale: pressed && !isDisabled ? 0.98 : 1 }],
+          opacity: isDisabled ? 0.45 : 1,
           alignSelf: fullWidth ? 'stretch' : undefined,
         },
         heightStyle,
@@ -113,6 +113,6 @@ export function Button({
         </Text>
       )}
       {!isLoading && rightIcon && <View>{rightIcon}</View>}
-    </Pressable>
+    </TouchableOpacity>
   );
 }
