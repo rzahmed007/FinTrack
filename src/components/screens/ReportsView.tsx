@@ -691,8 +691,9 @@ export function ReportsView({ showBack = false }: { showBack?: boolean }) {
           />
         }
         contentContainerStyle={{
-          padding: 16,
-          paddingBottom: 44,
+          paddingHorizontal: 20,
+          paddingTop: 16,
+          paddingBottom: 96,
           gap: 16,
         }}
       >

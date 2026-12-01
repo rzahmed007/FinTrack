@@ -179,13 +179,14 @@ export default function ActivityScreen() {
           />
         }
         contentContainerStyle={{
-          padding: 16,
-          paddingBottom: 40,
-          gap: 14,
+          paddingHorizontal: 20,
+          paddingTop: 16,
+          paddingBottom: 96,
+          gap: 16,
         }}
       >
         {/* Search & Quick Action */}
-        <View style={{ flexDirection: 'row', gap: 10 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={{ flex: 1 }}>
             <Input
               placeholder="Search notes, category, date..."
@@ -199,6 +200,7 @@ export default function ActivityScreen() {
             size="icon"
             onPress={() => setShowFilters((s) => !s)}
             accessibilityLabel="Toggle filters"
+            style={{ height: 48, width: 48 }}
           >
             <SlidersHorizontal
               size={18}
@@ -213,6 +215,7 @@ export default function ActivityScreen() {
             size="icon"
             onPress={() => openQuickAdd({ type: 'expense' })}
             accessibilityLabel="Add transaction"
+            style={{ height: 48, width: 48 }}
           >
             <Plus size={18} color={colors.primaryForeground} />
           </Button>
@@ -306,23 +309,25 @@ export default function ActivityScreen() {
         <View
           style={{
             flexDirection: 'row',
-            justifyContent: 'space-between',
+            alignItems: 'center',
             borderRadius: 20,
             borderWidth: 1,
             borderColor: colors.border,
-            backgroundColor: colors.surface,
+            backgroundColor: colors.card,
             paddingHorizontal: 16,
-            paddingVertical: 12,
+            paddingVertical: 14,
           }}
         >
-          <View>
-            <Text style={{ fontFamily: FONTS.regular, fontSize: 11, color: colors.textSecondary }}>
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text style={{ fontFamily: FONTS.medium, fontSize: 11, color: colors.textSecondary }}>
               In
             </Text>
             <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
               style={{
-                fontFamily: FONTS.bold,
-                fontSize: 13,
+                fontFamily: FONTS.extrabold,
+                fontSize: 14,
                 color: colors.text,
                 fontVariant: ['tabular-nums'],
               }}
@@ -330,14 +335,24 @@ export default function ActivityScreen() {
               {formatINR(totals.income, { showSign: true, hideValue: hideBalances })}
             </Text>
           </View>
-          <View>
-            <Text style={{ fontFamily: FONTS.regular, fontSize: 11, color: colors.textSecondary }}>
+          <View
+            style={{
+              width: 1,
+              height: 28,
+              backgroundColor: colors.border,
+              marginHorizontal: 12,
+            }}
+          />
+          <View style={{ flex: 1, alignItems: 'center', gap: 3 }}>
+            <Text style={{ fontFamily: FONTS.medium, fontSize: 11, color: colors.textSecondary }}>
               Out
             </Text>
             <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
               style={{
-                fontFamily: FONTS.bold,
-                fontSize: 13,
+                fontFamily: FONTS.extrabold,
+                fontSize: 14,
                 color: colors.text,
                 fontVariant: ['tabular-nums'],
               }}
@@ -345,14 +360,24 @@ export default function ActivityScreen() {
               {formatINR(-totals.expense, { showSign: true, hideValue: hideBalances })}
             </Text>
           </View>
-          <View style={{ alignItems: 'flex-end' }}>
-            <Text style={{ fontFamily: FONTS.regular, fontSize: 11, color: colors.textSecondary }}>
+          <View
+            style={{
+              width: 1,
+              height: 28,
+              backgroundColor: colors.border,
+              marginHorizontal: 12,
+            }}
+          />
+          <View style={{ flex: 1, alignItems: 'flex-end', gap: 3 }}>
+            <Text style={{ fontFamily: FONTS.medium, fontSize: 11, color: colors.textSecondary }}>
               Net ({filtered.length})
             </Text>
             <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
               style={{
                 fontFamily: FONTS.extrabold,
-                fontSize: 13,
+                fontSize: 14,
                 color: colors.text,
                 fontVariant: ['tabular-nums'],
               }}
@@ -367,7 +392,7 @@ export default function ActivityScreen() {
             fontFamily: FONTS.regular,
             fontSize: 11,
             color: colors.textSecondary,
-            paddingHorizontal: 4,
+            paddingHorizontal: 2,
           }}
         >
           Tip: Tap a transaction to edit, or swipe left to edit/delete.
@@ -395,15 +420,15 @@ export default function ActivityScreen() {
             }
           />
         ) : (
-          <View style={{ gap: 18 }}>
+          <View style={{ gap: 20 }}>
             {groupedByDate.map((group) => (
-              <View key={group.date} style={{ gap: 8 }}>
+              <View key={group.date} style={{ gap: 10 }}>
                 <View
                   style={{
                     flexDirection: 'row',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    paddingHorizontal: 4,
+                    paddingHorizontal: 2,
                   }}
                 >
                   <Text
@@ -433,7 +458,7 @@ export default function ActivityScreen() {
                   </Text>
                 </View>
 
-                <View style={{ gap: 8 }}>
+                <View style={{ gap: 10 }}>
                   {group.items.map((tx) => (
                     <TransactionCard
                       key={tx.id}

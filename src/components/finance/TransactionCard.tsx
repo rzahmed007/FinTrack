@@ -1,5 +1,9 @@
 import { useRef } from 'react';
-import { Pressable, Text, TouchableOpacity, View } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
+import Animated, {
+  type SharedValue,
+  useAnimatedStyle,
+} from 'react-native-reanimated';
 import Swipeable, {
   type SwipeableMethods,
 } from 'react-native-gesture-handler/ReanimatedSwipeable';
@@ -61,12 +65,12 @@ export function TransactionCard({
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: 12,
-        borderRadius: 18,
+        borderRadius: 20,
         borderWidth: 1,
         borderColor: colors.border,
         backgroundColor: colors.card,
-        paddingHorizontal: 14,
-        paddingVertical: 13,
+        paddingHorizontal: 16,
+        paddingVertical: 14,
       }}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
@@ -155,61 +159,110 @@ export function TransactionCard({
     <Swipeable
       ref={swipeRef}
       overshootRight={false}
-      renderRightActions={() => (
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 6,
-            paddingLeft: 8,
-          }}
-        >
-          {onEdit && (
-            <Pressable
-              onPress={() => {
-                swipeRef.current?.close();
-                void hapticLight();
-                onEdit(transaction);
-              }}
-              style={{
-                height: '100%',
-                minWidth: 52,
-                borderRadius: 16,
-                borderWidth: 1,
-                borderColor: colors.border,
-                backgroundColor: colors.surface,
-                alignItems: 'center',
-                justifyContent: 'center',
-                paddingHorizontal: 12,
-              }}
-            >
-              <Pencil size={16} color={colors.text} />
-            </Pressable>
-          )}
-          {onDelete && (
-            <Pressable
-              onPress={() => {
-                swipeRef.current?.close();
-                void hapticLight();
-                onDelete(transaction);
-              }}
-              style={{
-                height: '100%',
-                minWidth: 52,
-                borderRadius: 16,
-                backgroundColor: colors.primary,
-                alignItems: 'center',
-                justifyContent: 'center',
-                paddingHorizontal: 12,
-              }}
-            >
-              <Trash2 size={16} color={colors.primaryForeground} />
-            </Pressable>
-          )}
-        </View>
+      containerStyle={{
+        borderRadius: 20,
+        backgroundColor: colors.card,
+      }}
+      childrenContainerStyle={{
+        borderRadius: 20,
+        backgroundColor: colors.card,
+      }}
+      renderRightActions={(progress) => (
+        <SwipeActions
+          progress={progress}
+          colors={colors}
+          onEdit={
+            onEdit
+              ? () => {
+                  swipeRef.current?.close();
+                  void hapticLight();
+                  onEdit(transaction);
+                }
+              : undefined
+          }
+          onDelete={
+            onDelete
+              ? () => {
+                  swipeRef.current?.close();
+                  void hapticLight();
+                  onDelete(transaction);
+                }
+              : undefined
+          }
+        />
       )}
     >
       {cardContent}
     </Swipeable>
+  );
+}
+
+function SwipeActions({
+  progress,
+  colors,
+  onEdit,
+  onDelete,
+}: {
+  progress: SharedValue<number>;
+  colors: ReturnType<typeof useTheme>['colors'];
+  onEdit?: () => void;
+  onDelete?: () => void;
+}) {
+  const animatedStyle = useAnimatedStyle(() => ({
+    opacity: Math.min(1, Math.max(0, progress.value * 1.4)),
+  }));
+
+  return (
+    <Animated.View
+      style={[
+        {
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 6,
+          paddingLeft: 8,
+          paddingVertical: 2,
+        },
+        animatedStyle,
+      ]}
+    >
+      {onEdit && (
+        <TouchableOpacity
+          activeOpacity={0.8}
+          onPress={onEdit}
+          accessibilityLabel="Edit transaction"
+          style={{
+            height: '100%',
+            minWidth: 52,
+            borderRadius: 18,
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: colors.surface,
+            alignItems: 'center',
+            justifyContent: 'center',
+            paddingHorizontal: 12,
+          }}
+        >
+          <Pencil size={16} color={colors.text} />
+        </TouchableOpacity>
+      )}
+      {onDelete && (
+        <TouchableOpacity
+          activeOpacity={0.8}
+          onPress={onDelete}
+          accessibilityLabel="Delete transaction"
+          style={{
+            height: '100%',
+            minWidth: 52,
+            borderRadius: 18,
+            backgroundColor: colors.primary,
+            alignItems: 'center',
+            justifyContent: 'center',
+            paddingHorizontal: 12,
+          }}
+        >
+          <Trash2 size={16} color={colors.primaryForeground} />
+        </TouchableOpacity>
+      )}
+    </Animated.View>
   );
 }
