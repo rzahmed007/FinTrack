@@ -301,7 +301,93 @@ BEGIN
   -- --------------------------------------------------------------------------
   -- Legacy Migration Tests (All 9 Required Cases)
   -- --------------------------------------------------------------------------
-  PERFORM public.clear_user_financial_data(true::BOOLEAN);
+  
+PERFORM public.clear_user_financial_data(true::BOOLEAN);
+
+-- Refresh category UUIDs after reset
+SELECT id INTO v_food_cat
+FROM public.categories
+WHERE user_id = v_user
+AND slug = 'food';
+
+SELECT id INTO v_salary_cat
+FROM public.categories
+WHERE user_id = v_user
+AND slug = 'salary';
+
+SELECT id INTO v_parents_cat
+FROM public.categories
+WHERE user_id = v_user
+AND slug = 'parents';
+
+ASSERT v_food_cat IS NOT NULL,
+  'Food category missing after reset';
+
+ASSERT v_salary_cat IS NOT NULL,
+  'Salary category missing after reset';
+
+ASSERT v_parents_cat IS NOT NULL,
+  'Parents category missing after reset';
+
+-- Create 1 pre-existing cloud transaction
+UPDATE public.profiles
+SET initial_opening_balance_paise = 77700
+WHERE id = v_user;
+
+
+  -- Verify authenticated context remains intact and clear deleted EMI/installment UUIDs
+  ASSERT auth.uid() = v_user,
+    format('auth.uid() mismatch after clear_user_financial_data: expected %s, got %s', v_user, auth.uid());
+
+  v_plan_zero_int := NULL;
+  v_plan_int_bearing := NULL;
+  v_inst1_id := NULL;
+  v_inst2_id := NULL;
+  v_inst3_id := NULL;
+
+  -- Refresh cached category UUIDs immediately after reset/reseed
+  SELECT id INTO v_food_cat
+  FROM public.categories
+  WHERE user_id = v_user AND slug = 'food' AND type = 'expense' AND is_archived = false;
+
+  SELECT id INTO v_salary_cat
+  FROM public.categories
+  WHERE user_id = v_user AND slug = 'salary' AND type = 'income' AND is_archived = false;
+
+  SELECT id INTO v_parents_cat
+  FROM public.categories
+  WHERE user_id = v_user AND slug = 'parents' AND type = 'expense' AND is_archived = false;
+
+  ASSERT v_food_cat IS NOT NULL AND v_salary_cat IS NOT NULL AND v_parents_cat IS NOT NULL,
+    'Refreshed default categories missing after clear_user_financial_data(true)';
+
+
+  -- Verify authenticated context remains intact and clear deleted EMI/installment UUIDs
+  ASSERT auth.uid() = v_user,
+    format('auth.uid() mismatch after clear_user_financial_data: expected %s, got %s', v_user, auth.uid());
+
+  v_plan_zero_int := NULL;
+  v_plan_int_bearing := NULL;
+  v_inst1_id := NULL;
+  v_inst2_id := NULL;
+  v_inst3_id := NULL;
+
+  -- Refresh cached category UUIDs immediately after reset/reseed
+  SELECT id INTO v_food_cat
+  FROM public.categories
+  WHERE user_id = v_user AND slug = 'food' AND type = 'expense' AND is_archived = false;
+
+  SELECT id INTO v_salary_cat
+  FROM public.categories
+  WHERE user_id = v_user AND slug = 'salary' AND type = 'income' AND is_archived = false;
+
+  SELECT id INTO v_parents_cat
+  FROM public.categories
+  WHERE user_id = v_user AND slug = 'parents' AND type = 'expense' AND is_archived = false;
+
+  ASSERT v_food_cat IS NOT NULL AND v_salary_cat IS NOT NULL AND v_parents_cat IS NOT NULL,
+    'Refreshed default categories missing after clear_user_financial_data(true)';
+
   -- Create 1 pre-existing cloud transaction & opening balance to verify Existing Cloud Data Protection
   UPDATE public.profiles SET initial_opening_balance_paise = 77700 WHERE id = v_user;
   INSERT INTO public.transactions (user_id, category_id, type, amount_paise, transaction_date, note, payment_method)
