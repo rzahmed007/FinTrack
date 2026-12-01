@@ -455,7 +455,7 @@ CREATE OR REPLACE FUNCTION public.record_emi_payment(
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, extensions, pg_temp
 AS $$
 DECLARE
   v_user_id UUID := auth.uid();
@@ -640,7 +640,7 @@ CREATE OR REPLACE FUNCTION public.create_emi_and_record_first_payment(
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, extensions, pg_temp
 AS $$
 DECLARE
   v_user_id UUID := auth.uid();
@@ -949,7 +949,7 @@ CREATE OR REPLACE FUNCTION public.archive_emi_plan(
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, extensions, pg_temp
 AS $$
 DECLARE
   v_user_id UUID := auth.uid();
@@ -987,7 +987,7 @@ CREATE OR REPLACE FUNCTION public.import_legacy_financial_data(
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, extensions, pg_temp
 AS $$
 DECLARE
   v_user_id UUID := auth.uid();
