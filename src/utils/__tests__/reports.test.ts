@@ -204,5 +204,9 @@ describe('Reports financial calculation engine', () => {
     const pdf = buildReportPDF(payload);
     expect(pdf.startsWith('%PDF-1.4')).toBe(true);
     expect(pdf.trim().endsWith('%%EOF')).toBe(true);
+    expect(pdf).toContain('WHERE YOU SPENT MOST');
+    expect(pdf).toContain('EXPENSE CATEGORIES BREAKDOWN');
+    expect(pdf).toContain('INCOME SOURCES \\(WHERE MONEY CAME FROM\\)');
+    expect(pdf).toContain('re B');
   });
 });

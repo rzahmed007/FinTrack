@@ -440,6 +440,13 @@ export function ReportsView({ showBack = false }: { showBack?: boolean }) {
             ? 'application/vnd.ms-excel'
             : 'text/csv';
 
+      const uti =
+        format === 'pdf'
+          ? 'com.adobe.pdf'
+          : format === 'excel'
+            ? 'com.microsoft.excel.xls'
+            : 'public.comma-separated-values-text';
+
       const content =
         format === 'pdf'
           ? buildReportPDF(payload)
@@ -455,6 +462,7 @@ export function ReportsView({ showBack = false }: { showBack?: boolean }) {
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(file.uri, {
           mimeType,
+          UTI: uti,
           dialogTitle: `Export FinTrack ${format.toUpperCase()} Report`,
         });
       } else {

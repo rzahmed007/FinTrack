@@ -56,6 +56,13 @@ function escapePdfString(text: string): string {
     .replace(/\)/g, '\\)');
 }
 
+function truncateText(text: string, maxChars: number): string {
+  const clean = toAsciiSafe(text).trim();
+  if (clean.length <= maxChars) return clean;
+  if (maxChars <= 3) return clean.slice(0, maxChars);
+  return `${clean.slice(0, maxChars - 3)}...`;
+}
+
 /**
  * Generates a CSV string respecting the filtered range and categories.
  */
@@ -200,127 +207,529 @@ export function buildReportExcelXML(payload: ReportExportPayload): string {
 </Workbook>`;
 }
 
+interface GridColumn {
+  title: string;
+  width: number;
+  align?: 'left' | 'right';
+}
+
+interface GridCell {
+  text: string;
+  bold?: boolean;
+  barPct?: number;
+}
+
 /**
- * Generates a valid multi-page PDF 1.4 binary document without native dependencies.
+ * Generates a grid-structured, monochrome multi-page PDF 1.4 financial report:
+ * - Summary KPI 4-box grid
+ * - Where You Spent Most (top spending categories with visual % bars)
+ * - Expense Categories Grid (how much paid per category)
+ * - Income Sources Grid (where money came from)
+ * - Payment Methods Grid
+ * - Transactions Ledger Grid
  */
 export function buildReportPDF(payload: ReportExportPayload): string {
+  const PAGE_W = 595;
+  const PAGE_H = 842;
+  const MARGIN_X = 36;
+  const CONTENT_W = PAGE_W - MARGIN_X * 2; // 523
+  const BOTTOM_LIMIT = 790;
+
   const categoryNames = new Map(payload.categories.map((c) => [c.id, c.name]));
+  const pages: string[][] = [[]];
+  let cursorY = 36;
 
-  interface PdfLine {
-    text: string;
-    bold?: boolean;
-    size?: number;
-  }
+  const currentOps = () => pages[pages.length - 1];
+  const pdfY = (topY: number) => PAGE_H - topY;
 
-  const lines: PdfLine[] = [
-    { text: 'FINTRACK - FINANCIAL REPORT', bold: true, size: 15 },
-    {
-      text: `Period: ${payload.range.label} (${payload.range.start} to ${payload.range.end})`,
-      size: 10,
+  const addNewPage = () => {
+    pages.push([]);
+    cursorY = 40;
+  };
+
+  const ensureSpace = (heightNeeded: number) => {
+    if (cursorY + heightNeeded > BOTTOM_LIMIT) {
+      addNewPage();
+    }
+  };
+
+  const drawBox = (
+    x: number,
+    topY: number,
+    w: number,
+    h: number,
+    opts?: { fillGray?: number; strokeGray?: number; lineWidth?: number },
+  ) => {
+    const ops = currentOps();
+    const y = PAGE_H - topY - h;
+    if (opts?.fillGray !== undefined && opts?.strokeGray !== undefined) {
+      ops.push(
+        `${opts.fillGray} g ${opts.strokeGray} G ${opts.lineWidth ?? 0.6} w ${x.toFixed(1)} ${y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} re B`,
+      );
+    } else if (opts?.fillGray !== undefined) {
+      ops.push(
+        `${opts.fillGray} g ${x.toFixed(1)} ${y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} re f`,
+      );
+    } else {
+      ops.push(
+        `${opts?.strokeGray ?? 0.82} G ${opts?.lineWidth ?? 0.6} w ${x.toFixed(1)} ${y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} re S`,
+      );
+    }
+  };
+
+  const drawLine = (
+    x1: number,
+    topY1: number,
+    x2: number,
+    topY2: number,
+    strokeGray = 0.85,
+    lineWidth = 0.5,
+  ) => {
+    currentOps().push(
+      `${strokeGray} G ${lineWidth} w ${x1.toFixed(1)} ${pdfY(topY1).toFixed(1)} m ${x2.toFixed(1)} ${pdfY(topY2).toFixed(1)} l S`,
+    );
+  };
+
+  const estimateWidth = (text: string, size: number, bold: boolean) =>
+    text.length * size * (bold ? 0.55 : 0.51);
+
+  const drawText = (
+    text: string,
+    x: number,
+    topBaselineY: number,
+    opts?: {
+      bold?: boolean;
+      size?: number;
+      gray?: number;
+      align?: 'left' | 'right';
     },
-    { text: '--------------------------------------------------------------------------', size: 9 },
-    { text: 'SUMMARY', bold: true, size: 11 },
+  ) => {
+    const size = opts?.size ?? 9;
+    const bold = Boolean(opts?.bold);
+    const font = bold ? '/F2' : '/F1';
+    const gray = opts?.gray ?? 0.1;
+    const safe = toAsciiSafe(text);
+    const drawX =
+      opts?.align === 'right'
+        ? x - estimateWidth(safe, size, bold)
+        : x;
+
+    currentOps().push(
+      `BT ${gray} g ${font} ${size} Tf 1 0 0 1 ${drawX.toFixed(1)} ${pdfY(topBaselineY).toFixed(1)} Tm (${escapePdfString(safe)}) Tj ET`,
+    );
+  };
+
+  const drawProgressBar = (
+    x: number,
+    topY: number,
+    w: number,
+    h: number,
+    pct: number,
+  ) => {
+    drawBox(x, topY, w, h, { fillGray: 0.9 });
+    const clamped = Math.max(0, Math.min(100, pct));
+    if (clamped > 0) {
+      const fillW = Math.max(2, (w * clamped) / 100);
+      drawBox(x, topY, fillW, h, { fillGray: 0.12 });
+    }
+  };
+
+  const drawSectionHeading = (title: string, subtitle?: string) => {
+    ensureSpace(34);
+    drawText(title, MARGIN_X, cursorY + 12, { bold: true, size: 11, gray: 0.08 });
+    if (subtitle) {
+      drawText(subtitle, PAGE_W - MARGIN_X, cursorY + 12, {
+        size: 8.5,
+        gray: 0.45,
+        align: 'right',
+      });
+    }
+    cursorY += 18;
+  };
+
+  const drawTableGrid = (params: {
+    title: string;
+    subtitle: string;
+    columns: GridColumn[];
+    rows: GridCell[][];
+    footerRow?: GridCell[];
+    emptyText: string;
+  }) => {
+    const { title, subtitle, columns, rows, footerRow, emptyText } = params;
+    const headerH = 22;
+    const rowH = 21;
+
+    drawSectionHeading(title, subtitle);
+
+    if (rows.length === 0) {
+      ensureSpace(30);
+      drawBox(MARGIN_X, cursorY, CONTENT_W, 26, {
+        fillGray: 0.97,
+        strokeGray: 0.85,
+      });
+      drawText(emptyText, MARGIN_X + 10, cursorY + 16, {
+        size: 8.5,
+        gray: 0.42,
+      });
+      cursorY += 36;
+      return;
+    }
+
+    const drawHeaderRow = () => {
+      drawBox(MARGIN_X, cursorY, CONTENT_W, headerH, {
+        fillGray: 0.1,
+        strokeGray: 0.1,
+      });
+      let colX = MARGIN_X;
+      columns.forEach((col, cIdx) => {
+        if (cIdx > 0) {
+          drawLine(colX, cursorY, colX, cursorY + headerH, 0.28, 0.5);
+        }
+        const pad = 7;
+        const textX =
+          col.align === 'right' ? colX + col.width - pad : colX + pad;
+        drawText(col.title, textX, cursorY + 14.5, {
+          bold: true,
+          size: 8,
+          gray: 1,
+          align: col.align ?? 'left',
+        });
+        colX += col.width;
+      });
+      cursorY += headerH;
+    };
+
+    ensureSpace(headerH + rowH);
+    drawHeaderRow();
+
+    rows.forEach((cells, rIdx) => {
+      if (cursorY + rowH > BOTTOM_LIMIT) {
+        addNewPage();
+        drawSectionHeading(`${title} (cont.)`);
+        drawHeaderRow();
+      }
+
+      const isStriped = rIdx % 2 === 1;
+      drawBox(MARGIN_X, cursorY, CONTENT_W, rowH, {
+        fillGray: isStriped ? 0.97 : 1,
+        strokeGray: 0.84,
+      });
+
+      let colX = MARGIN_X;
+      columns.forEach((col, cIdx) => {
+        if (cIdx > 0) {
+          drawLine(colX, cursorY, colX, cursorY + rowH, 0.88, 0.5);
+        }
+        const cell = cells[cIdx] ?? { text: '' };
+        const pad = 7;
+        const maxChars = Math.max(4, Math.floor((col.width - 12) / 4.6));
+
+        if (cell.barPct !== undefined && col.width >= 90) {
+          const barW = col.width - 54;
+          drawProgressBar(colX + pad, cursorY + 8, barW, 5, cell.barPct);
+          drawText(cell.text, colX + col.width - pad, cursorY + 13.5, {
+            bold: cell.bold,
+            size: 8,
+            gray: 0.2,
+            align: 'right',
+          });
+        } else {
+          const textX =
+            col.align === 'right' ? colX + col.width - pad : colX + pad;
+          drawText(truncateText(cell.text, maxChars), textX, cursorY + 13.5, {
+            bold: cell.bold,
+            size: 8.2,
+            gray: 0.12,
+            align: col.align ?? 'left',
+          });
+        }
+        colX += col.width;
+      });
+
+      cursorY += rowH;
+    });
+
+    if (footerRow) {
+      ensureSpace(rowH);
+      drawBox(MARGIN_X, cursorY, CONTENT_W, rowH, {
+        fillGray: 0.93,
+        strokeGray: 0.72,
+      });
+      let colX = MARGIN_X;
+      columns.forEach((col, cIdx) => {
+        if (cIdx > 0) {
+          drawLine(colX, cursorY, colX, cursorY + rowH, 0.78, 0.5);
+        }
+        const cell = footerRow[cIdx] ?? { text: '' };
+        const pad = 7;
+        const textX =
+          col.align === 'right' ? colX + col.width - pad : colX + pad;
+        drawText(cell.text, textX, cursorY + 13.5, {
+          bold: true,
+          size: 8.4,
+          gray: 0.08,
+          align: col.align ?? 'left',
+        });
+        colX += col.width;
+      });
+      cursorY += rowH;
+    }
+
+    cursorY += 14;
+  };
+
+  // 1. Header Banner
+  drawBox(MARGIN_X, cursorY, CONTENT_W, 54, { fillGray: 0.06, strokeGray: 0.06 });
+  drawText('FINTRACK FINANCIAL REPORT', MARGIN_X + 16, cursorY + 23, {
+    bold: true,
+    size: 14,
+    gray: 1,
+  });
+  drawText(
+    'Categories, Income Sources & Spending Breakdown',
+    MARGIN_X + 16,
+    cursorY + 39,
+    { size: 8.5, gray: 0.78 },
+  );
+  drawText(payload.range.label, PAGE_W - MARGIN_X - 14, cursorY + 23, {
+    bold: true,
+    size: 10,
+    gray: 1,
+    align: 'right',
+  });
+  drawText(
+    `${payload.range.start} to ${payload.range.end}`,
+    PAGE_W - MARGIN_X - 14,
+    cursorY + 39,
+    { size: 8, gray: 0.78, align: 'right' },
+  );
+  cursorY += 68;
+
+  // 2. KPI Summary 4-Box Grid
+  const kpiGap = 8;
+  const kpiW = (CONTENT_W - kpiGap * 3) / 4;
+  const kpiH = 52;
+  const kpis = [
     {
-      text: `Net Cash Flow:       ${formatRupeesPlain(payload.summary.netCashFlowPaise)}`,
-      bold: true,
-      size: 10,
+      label: 'NET CASH FLOW',
+      value: formatRupeesPlain(payload.summary.netCashFlowPaise),
+      sub: `${payload.summary.totalTransactionsCount} total tx`,
+      dark: true,
     },
     {
-      text: `Total Income:        ${formatRupeesPlain(payload.summary.totalIncomePaise)}`,
-      size: 10,
+      label: 'TOTAL INCOME',
+      value: formatRupeesPlain(payload.summary.totalIncomePaise),
+      sub: `${payload.summary.incomeCount} entries`,
+      dark: false,
     },
     {
-      text: `Total Expenses:      ${formatRupeesPlain(payload.summary.totalExpensesPaise)}`,
-      size: 10,
+      label: 'TOTAL EXPENSES',
+      value: formatRupeesPlain(payload.summary.totalExpensesPaise),
+      sub: `${payload.summary.expenseCount} entries`,
+      dark: false,
     },
     {
-      text: `Total EMI Paid:      ${formatRupeesPlain(payload.emiAnalysis.periodEMIPaidPaise)} (${payload.emiAnalysis.emiToIncomeRatioPct}% of income)`,
-      size: 10,
+      label: 'AVG DAILY / EMI',
+      value: formatRupeesPlain(payload.summary.averageDailyExpensePaise),
+      sub: `EMI: ${formatRupeesPlain(payload.emiAnalysis.periodEMIPaidPaise)}`,
+      dark: false,
     },
-    {
-      text: `Avg Daily Expense:   ${formatRupeesPlain(payload.summary.averageDailyExpensePaise)}`,
-      size: 10,
-    },
-    {
-      text: `Transactions:        ${payload.summary.totalTransactionsCount}`,
-      size: 10,
-    },
-    { text: '', size: 8 },
-    { text: 'INCOME SOURCES', bold: true, size: 11 },
   ];
 
-  if (payload.incomeBreakdown.length === 0) {
-    lines.push({ text: '  No income recorded in this range.', size: 9 });
-  } else {
-    for (const item of payload.incomeBreakdown) {
-      lines.push({
-        text: `  - ${item.categoryName}: ${formatRupeesPlain(item.totalPaise)} (${item.percentage}%, ${item.transactionCount} entries)`,
-        size: 9,
+  kpis.forEach((card, idx) => {
+    const x = MARGIN_X + idx * (kpiW + kpiGap);
+    drawBox(x, cursorY, kpiW, kpiH, {
+      fillGray: card.dark ? 0.1 : 0.98,
+      strokeGray: card.dark ? 0.1 : 0.84,
+    });
+    drawText(card.label, x + 10, cursorY + 15, {
+      bold: true,
+      size: 7.2,
+      gray: card.dark ? 0.76 : 0.45,
+    });
+    drawText(truncateText(card.value, 18), x + 10, cursorY + 32, {
+      bold: true,
+      size: 10,
+      gray: card.dark ? 1 : 0.08,
+    });
+    drawText(truncateText(card.sub, 22), x + 10, cursorY + 44, {
+      size: 7.2,
+      gray: card.dark ? 0.72 : 0.45,
+    });
+  });
+  cursorY += kpiH + 18;
+
+  // 3. Where You Spent Most (Top 3 Highlight Grid)
+  drawSectionHeading(
+    'WHERE YOU SPENT MOST',
+    payload.expenseBreakdown.length > 0
+      ? `Top category: ${payload.expenseBreakdown[0].categoryName} (${payload.expenseBreakdown[0].percentage}%)`
+      : 'No expenses in range',
+  );
+  if (payload.expenseBreakdown.length > 0) {
+    const topThree = payload.expenseBreakdown.slice(0, 3);
+    const spotGap = 8;
+    const spotW = (CONTENT_W - spotGap * 2) / 3;
+    const spotH = 54;
+    ensureSpace(spotH + 14);
+
+    topThree.forEach((item, idx) => {
+      const x = MARGIN_X + idx * (spotW + spotGap);
+      drawBox(x, cursorY, spotW, spotH, { fillGray: 0.97, strokeGray: 0.82 });
+      drawText(`#${idx + 1} ${truncateText(item.categoryName, 18)}`, x + 10, cursorY + 15, {
+        bold: true,
+        size: 8.8,
+        gray: 0.08,
       });
-    }
+      drawText(formatRupeesPlain(item.totalPaise), x + 10, cursorY + 30, {
+        bold: true,
+        size: 9.8,
+        gray: 0.1,
+      });
+      drawProgressBar(x + 10, cursorY + 38, spotW - 56, 5, item.percentage);
+      drawText(`${item.percentage}%`, x + spotW - 10, cursorY + 43, {
+        bold: true,
+        size: 7.8,
+        gray: 0.3,
+        align: 'right',
+      });
+    });
+    cursorY += spotH + 16;
+  } else {
+    ensureSpace(30);
+    drawBox(MARGIN_X, cursorY, CONTENT_W, 24, { fillGray: 0.97, strokeGray: 0.85 });
+    drawText('No expense categories found in this reporting period.', MARGIN_X + 10, cursorY + 15, {
+      size: 8.5,
+      gray: 0.42,
+    });
+    cursorY += 34;
   }
 
-  lines.push({ text: '', size: 8 });
-  lines.push({ text: 'EXPENSE CATEGORIES', bold: true, size: 11 });
-  if (payload.expenseBreakdown.length === 0) {
-    lines.push({ text: '  No expenses recorded in this range.', size: 9 });
-  } else {
-    for (const item of payload.expenseBreakdown) {
-      lines.push({
-        text: `  - ${item.categoryName}: ${formatRupeesPlain(item.totalPaise)} (${item.percentage}%, ${item.transactionCount} entries)`,
-        size: 9,
-      });
-    }
-  }
-
-  lines.push({ text: '', size: 8 });
-  lines.push({ text: 'PAYMENT METHODS', bold: true, size: 11 });
-  if (payload.paymentMethods.length === 0) {
-    lines.push({ text: '  No transactions in this range.', size: 9 });
-  } else {
-    for (const pm of payload.paymentMethods) {
-      lines.push({
-        text: `  - ${pm.label}: ${formatRupeesPlain(pm.totalPaise)} (${pm.percentage}%, ${pm.transactionCount} tx)`,
-        size: 9,
-      });
-    }
-  }
-
-  lines.push({ text: '', size: 8 });
-  lines.push({
-    text: `TRANSACTIONS (${payload.transactions.length})`,
-    bold: true,
-    size: 11,
+  // 4. Expense Categories Grid
+  drawTableGrid({
+    title: 'EXPENSE CATEGORIES BREAKDOWN',
+    subtitle: 'How much paid per category',
+    columns: [
+      { title: '#', width: 26 },
+      { title: 'Category', width: 155 },
+      { title: 'Type', width: 68 },
+      { title: 'Tx', width: 36, align: 'right' },
+      { title: 'Share (%)', width: 126, align: 'right' },
+      { title: 'Paid (INR)', width: 112, align: 'right' },
+    ],
+    rows: payload.expenseBreakdown.map((item, idx) => [
+      { text: String(idx + 1) },
+      { text: item.categoryName, bold: true },
+      { text: item.expenseGroup === 'fixed' ? 'Fixed' : 'Personal' },
+      { text: String(item.transactionCount) },
+      { text: `${item.percentage}%`, barPct: item.percentage },
+      { text: formatRupeesPlain(item.totalPaise), bold: true },
+    ]),
+    footerRow:
+      payload.expenseBreakdown.length > 0
+        ? [
+            { text: '' },
+            { text: 'TOTAL EXPENSES' },
+            { text: '' },
+            { text: String(payload.summary.expenseCount) },
+            { text: '100%' },
+            { text: formatRupeesPlain(payload.summary.totalExpensesPaise) },
+          ]
+        : undefined,
+    emptyText: 'No expense entries in this range.',
   });
 
-  if (payload.transactions.length === 0) {
-    lines.push({ text: '  No transactions matching filters.', size: 9 });
-  } else {
-    for (const tx of payload.transactions.slice(0, 200)) {
-      const cat = categoryNames.get(tx.categoryId) ?? tx.categoryId;
-      const sign = tx.type === 'income' ? '+' : '-';
-      const method = PAYMENT_METHOD_LABELS[tx.paymentMethod ?? 'unspecified'];
-      const note = tx.note ? ` - ${tx.note.slice(0, 32)}` : '';
-      lines.push({
-        text: `  ${tx.date} | ${sign}${formatRupeesPlain(tx.amountPaise)} | ${cat} | ${method}${note}`,
-        size: 8.5,
-      });
-    }
-  }
+  // 5. Income Sources Grid (Where Money Came From)
+  drawTableGrid({
+    title: 'INCOME SOURCES (WHERE MONEY CAME FROM)',
+    subtitle: 'Salary, Parents, Relatives & other inflows',
+    columns: [
+      { title: '#', width: 26 },
+      { title: 'Income Source', width: 223 },
+      { title: 'Tx', width: 36, align: 'right' },
+      { title: 'Share (%)', width: 126, align: 'right' },
+      { title: 'Received (INR)', width: 112, align: 'right' },
+    ],
+    rows: payload.incomeBreakdown.map((item, idx) => [
+      { text: String(idx + 1) },
+      { text: item.categoryName, bold: true },
+      { text: String(item.transactionCount) },
+      { text: `${item.percentage}%`, barPct: item.percentage },
+      { text: formatRupeesPlain(item.totalPaise), bold: true },
+    ]),
+    footerRow:
+      payload.incomeBreakdown.length > 0
+        ? [
+            { text: '' },
+            { text: 'TOTAL INCOME' },
+            { text: String(payload.summary.incomeCount) },
+            { text: '100%' },
+            { text: formatRupeesPlain(payload.summary.totalIncomePaise) },
+          ]
+        : undefined,
+    emptyText: 'No income entries recorded in this range.',
+  });
 
-  // Paginate lines (52 lines per US-Letter / A4 safe height)
-  const linesPerPage = 48;
-  const pages: PdfLine[][] = [];
-  for (let i = 0; i < lines.length; i += linesPerPage) {
-    pages.push(lines.slice(i, i + linesPerPage));
-  }
-  if (pages.length === 0) {
-    pages.push([{ text: 'FinTrack Report', bold: true, size: 14 }]);
-  }
+  // 6. Payment Method Grid
+  drawTableGrid({
+    title: 'PAYMENT METHODS',
+    subtitle: 'Channel breakdown',
+    columns: [
+      { title: '#', width: 26 },
+      { title: 'Payment Method', width: 223 },
+      { title: 'Tx', width: 36, align: 'right' },
+      { title: 'Share (%)', width: 126, align: 'right' },
+      { title: 'Total (INR)', width: 112, align: 'right' },
+    ],
+    rows: payload.paymentMethods.map((pm, idx) => [
+      { text: String(idx + 1) },
+      { text: pm.label, bold: true },
+      { text: String(pm.transactionCount) },
+      { text: `${pm.percentage}%`, barPct: pm.percentage },
+      { text: formatRupeesPlain(pm.totalPaise), bold: true },
+    ]),
+    emptyText: 'No transactions found for payment methods.',
+  });
+
+  // 7. Transactions Ledger Grid
+  drawTableGrid({
+    title: 'TRANSACTION LEDGER',
+    subtitle: `${payload.transactions.length} recorded transaction(s)`,
+    columns: [
+      { title: 'Date', width: 68 },
+      { title: 'Type', width: 52 },
+      { title: 'Category', width: 106 },
+      { title: 'Method', width: 74 },
+      { title: 'Note', width: 123 },
+      { title: 'Amount (INR)', width: 100, align: 'right' },
+    ],
+    rows: payload.transactions.slice(0, 200).map((tx) => {
+      const sign = tx.type === 'income' ? '+' : '-';
+      return [
+        { text: tx.date },
+        { text: tx.type === 'income' ? 'Income' : 'Expense' },
+        { text: categoryNames.get(tx.categoryId) ?? tx.categoryId, bold: true },
+        { text: PAYMENT_METHOD_LABELS[tx.paymentMethod ?? 'unspecified'] },
+        { text: tx.note || '-' },
+        { text: `${sign}${formatRupeesPlain(tx.amountPaise)}`, bold: true },
+      ];
+    }),
+    emptyText: 'No transactions matching the selected filters.',
+  });
+
+  // Footer on every page
+  pages.forEach((ops, idx) => {
+    const footerText = `FinTrack Report  |  ${toAsciiSafe(payload.range.label)}  |  Page ${idx + 1} of ${pages.length}`;
+    ops.push(
+      `0.85 G 0.5 w ${MARGIN_X} ${PAGE_H - 806} m ${PAGE_W - MARGIN_X} ${PAGE_H - 806} l S`,
+    );
+    ops.push(
+      `BT 0.45 g /F1 7.5 Tf 1 0 0 1 ${MARGIN_X} ${PAGE_H - 820} Tm (${escapePdfString(footerText)}) Tj ET`,
+    );
+  });
 
   // Build PDF object table
   const objects: string[] = [];
-  // 1: Catalog, 2: Pages, 3: Helvetica Regular, 4: Helvetica Bold
   objects.push('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
 
   const pageObjectIds: number[] = [];
@@ -339,25 +748,13 @@ export function buildReportPDF(payload: ReportExportPayload): string {
     '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n',
   );
 
-  pages.forEach((pageLines, pageIdx) => {
+  pages.forEach((pageOps, pageIdx) => {
     const pageObjId = startObjId + pageIdx * 2;
     const contentObjId = pageObjId + 1;
-
-    const streamOps: string[] = ['BT'];
-    let y = 760;
-    for (const line of pageLines) {
-      const font = line.bold ? '/F2' : '/F1';
-      const fontSize = line.size ?? 10;
-      streamOps.push(`${font} ${fontSize} Tf`);
-      streamOps.push(`1 0 0 1 42 ${y} Tm`);
-      streamOps.push(`(${escapePdfString(line.text)}) Tj`);
-      y -= fontSize + 4.5;
-    }
-    streamOps.push(`ET`);
-    const streamData = streamOps.join('\n');
+    const streamData = pageOps.join('\n');
 
     objects.push(
-      `${pageObjId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentObjId} 0 R >>\nendobj\n`,
+      `${pageObjId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W} ${PAGE_H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentObjId} 0 R >>\nendobj\n`,
     );
     objects.push(
       `${contentObjId} 0 obj\n<< /Length ${streamData.length} >>\nstream\n${streamData}\nendstream\nendobj\n`,
