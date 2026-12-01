@@ -76,8 +76,19 @@ BEGIN
   -- --------------------------------------------------------------------------
   -- Create 4-installment zero-interest loan (interest_rate_bps = 0, principal = 800,000, monthly = 200,000)
   v_res1 := public.create_emi_and_record_first_payment(
-    'Laptop Zero Interest', 'Laptop', v_parents_cat, 200000, '2026-10', '2026-10-05',
-    4, 800000, 0, 5, 'Inst 1', 'upi', 'idem-create-laptop'
+    'Laptop Zero Interest'::TEXT,
+    'Laptop'::TEXT,
+    v_parents_cat::UUID,
+    200000::BIGINT,
+    '2026-10'::TEXT,
+    '2026-10-05'::DATE,
+    4::INTEGER,
+    800000::BIGINT,
+    0::INTEGER,
+    5::SMALLINT,
+    'Inst 1'::TEXT,
+    'upi'::public.payment_method_enum,
+    'idem-create-laptop'::TEXT
   );
   v_plan_zero_int := (v_res1 -> 'emi_plan' ->> 'id')::UUID;
   v_inst1_id := (v_res1 -> 'installment' ->> 'id')::UUID;
@@ -85,16 +96,38 @@ BEGIN
 
   -- Idempotent replay returns exact match
   ASSERT (public.create_emi_and_record_first_payment(
-    'Laptop Zero Interest', 'Laptop', v_parents_cat, 200000, '2026-10', '2026-10-05',
-    4, 800000, 0, 5, 'Inst 1', 'upi', 'idem-create-laptop'
+    'Laptop Zero Interest'::TEXT,
+    'Laptop'::TEXT,
+    v_parents_cat::UUID,
+    200000::BIGINT,
+    '2026-10'::TEXT,
+    '2026-10-05'::DATE,
+    4::INTEGER,
+    800000::BIGINT,
+    0::INTEGER,
+    5::SMALLINT,
+    'Inst 1'::TEXT,
+    'upi'::public.payment_method_enum,
+    'idem-create-laptop'::TEXT
   ) ->> 'idempotent_replay')::BOOLEAN = true;
 
   -- Same idempotency key with DIFFERENT payload MUST raise 23505
   v_caught := false;
   BEGIN
     PERFORM public.create_emi_and_record_first_payment(
-      'Different Name', 'Laptop', v_parents_cat, 200000, '2026-10', '2026-10-05',
-      4, 800000, 0, 5, 'Inst 1', 'upi', 'idem-create-laptop'
+      'Different Name'::TEXT,
+      'Laptop'::TEXT,
+      v_parents_cat::UUID,
+      200000::BIGINT,
+      '2026-10'::TEXT,
+      '2026-10-05'::DATE,
+      4::INTEGER,
+      800000::BIGINT,
+      0::INTEGER,
+      5::SMALLINT,
+      'Inst 1'::TEXT,
+      'upi'::public.payment_method_enum,
+      'idem-create-laptop'::TEXT
     );
   EXCEPTION WHEN unique_violation THEN
     v_caught := true;
@@ -102,30 +135,58 @@ BEGIN
   ASSERT v_caught, 'Expected 23505 for mismatched payload with same idempotency key';
 
   -- Pay #2 ('2026-11') and #3 ('2026-12')
-  v_res2 := public.record_emi_payment(v_plan_zero_int, '2026-11', '2026-11-05', 200000, 'Inst 2', 'upi', 'idem-pay-2');
+  v_res2 := public.record_emi_payment(
+    v_plan_zero_int::UUID,
+    '2026-11'::TEXT,
+    '2026-11-05'::DATE,
+    200000::BIGINT,
+    'Inst 2'::TEXT,
+    'upi'::public.payment_method_enum,
+    'idem-pay-2'::TEXT
+  );
   v_inst2_id := (v_res2 -> 'installment' ->> 'id')::UUID;
   ASSERT (v_res2 -> 'installment' ->> 'installment_number')::INTEGER = 2;
 
-  v_res3 := public.record_emi_payment(v_plan_zero_int, '2026-12', '2026-12-05', 200000, 'Inst 3', 'upi', 'idem-pay-3');
+  v_res3 := public.record_emi_payment(
+    v_plan_zero_int::UUID,
+    '2026-12'::TEXT,
+    '2026-12-05'::DATE,
+    200000::BIGINT,
+    'Inst 3'::TEXT,
+    'upi'::public.payment_method_enum,
+    'idem-pay-3'::TEXT
+  );
   v_inst3_id := (v_res3 -> 'installment' ->> 'id')::UUID;
   ASSERT (v_res3 -> 'installment' ->> 'installment_number')::INTEGER = 3;
 
   -- Reverse MIDDLE (#2), LATEST (#3), and FIRST (#1) -> next payment MUST get #4, #5, etc. permanently!
-  PERFORM public.reverse_emi_payment(v_inst2_id, NULL);
-  PERFORM public.reverse_emi_payment(v_inst3_id, NULL);
-  PERFORM public.reverse_emi_payment(v_inst1_id, NULL);
+  PERFORM public.reverse_emi_payment(v_inst2_id::UUID, NULL::UUID);
+  PERFORM public.reverse_emi_payment(v_inst3_id::UUID, NULL::UUID);
+  PERFORM public.reverse_emi_payment(v_inst1_id::UUID, NULL::UUID);
   ASSERT (SELECT next_installment_number FROM public.emi_plans WHERE id = v_plan_zero_int) = 4,
     'Permanent monotonic counter did not remain at 4 after reversing 1, 2, and 3';
 
   -- Next payment receives #4
-  v_res4 := public.record_emi_payment(v_plan_zero_int, '2026-12', '2026-12-05', 200000, 'Inst 4', 'upi', 'idem-pay-4');
+  v_res4 := public.record_emi_payment(
+    v_plan_zero_int::UUID,
+    '2026-12'::TEXT,
+    '2026-12-05'::DATE,
+    200000::BIGINT,
+    'Inst 4'::TEXT,
+    'upi'::public.payment_method_enum,
+    'idem-pay-4'::TEXT
+  );
   ASSERT (v_res4 -> 'installment' ->> 'installment_number')::INTEGER = 4,
     'Expected permanent monotonic installment_number = 4';
 
   -- Duplicate installment key MUST raise 23505
   v_caught := false;
   BEGIN
-    PERFORM public.record_emi_payment(v_plan_zero_int, '2026-12', '2026-12-06');
+    PERFORM public.record_emi_payment(
+      v_plan_zero_int::UUID,
+      '2026-12'::TEXT,
+      '2026-12-06'::DATE
+    );
   EXCEPTION WHEN unique_violation THEN
     v_caught := true;
   END;
@@ -138,14 +199,23 @@ BEGIN
   -- Prior opening = 1,000,000 + 500,000 - 100,000 = 1,400,000 paise
   -- Dec Completed non-transfer Income = 1,500,000; Expenses = 50,000 (food) + 200,000 (EMI) = 250,000
   -- Closing/Available = 1,400,000 + 1,500,000 - 250,000 = 2,650,000 paise
-  v_dash := public.get_dashboard_summary(2026, 12);
+  v_dash := public.get_dashboard_summary(2026::INTEGER, 12::INTEGER);
   ASSERT (v_dash ->> 'opening_balance_paise')::BIGINT = 1400000, 'Opening carry-forward mismatch';
   ASSERT (v_dash ->> 'total_income_paise')::BIGINT = 1500000, 'Dashboard income mismatch';
   ASSERT (v_dash ->> 'total_expenses_paise')::BIGINT = 250000, 'Dashboard expense mismatch (pending/transfer leaked)';
   ASSERT (v_dash ->> 'available_balance_paise')::BIGINT = 2650000, 'Available balance mismatch';
 
   -- Report with ONLY zero-interest loan active (4 installments, 1 paid = 200,000; 3 remaining = 600,000; principal remaining = 600,000)
-  v_report := public.get_financial_report('2026-12-01', '2026-12-31', '2026-11-01', '2026-11-30', 'all', NULL, 'all', 'weekly');
+  v_report := public.get_financial_report(
+    '2026-12-01'::DATE,
+    '2026-12-31'::DATE,
+    '2026-11-01'::DATE,
+    '2026-11-30'::DATE,
+    'all'::TEXT,
+    NULL::UUID,
+    'all'::TEXT,
+    'weekly'::TEXT
+  );
   ASSERT (v_report -> 'summary' ->> 'total_emi_paid_paise')::BIGINT = 200000, 'Report period EMI paid mismatch';
   ASSERT (v_report -> 'summary' ->> 'total_expenses_paise')::BIGINT = 250000, 'Report double-counted EMI or leaked pending';
   ASSERT (v_report -> 'emi_analysis' ->> 'outstanding_principal_paise')::BIGINT = 600000, 'Zero-interest principal remaining mismatch';
@@ -153,12 +223,32 @@ BEGIN
 
   -- Now add an interest-bearing loan (14.00% = 1400 bps, total_loan = 1,000,000, monthly = 100,000, 12 months)
   v_res5 := public.create_emi_and_record_first_payment(
-    'Bike Interest Loan', 'Bike', v_parents_cat, 100000, '2026-12', '2026-12-06',
-    12, 1000000, 1400, 6, 'Bike Dec', 'upi', 'idem-create-bike'
+    'Bike Interest Loan'::TEXT,
+    'Bike'::TEXT,
+    v_parents_cat::UUID,
+    100000::BIGINT,
+    '2026-12'::TEXT,
+    '2026-12-06'::DATE,
+    12::INTEGER,
+    1000000::BIGINT,
+    1400::INTEGER,
+    6::SMALLINT,
+    'Bike Dec'::TEXT,
+    'upi'::public.payment_method_enum,
+    'idem-create-bike'::TEXT
   );
   v_plan_int_bearing := (v_res5 -> 'emi_plan' ->> 'id')::UUID;
 
-  v_report := public.get_financial_report('2026-12-01', '2026-12-31', NULL, NULL, 'all', NULL, 'all', 'daily');
+  v_report := public.get_financial_report(
+    '2026-12-01'::DATE,
+    '2026-12-31'::DATE,
+    NULL::DATE,
+    NULL::DATE,
+    'all'::TEXT,
+    NULL::UUID,
+    'all'::TEXT,
+    'daily'::TEXT
+  );
   -- Interest-bearing loan lacks principal split -> outstanding_principal_paise MUST be NULL (never subtract full EMI from principal!)
   ASSERT (v_report -> 'emi_analysis' ->> 'outstanding_principal_paise') IS NULL,
     'outstanding_principal_paise MUST be NULL when interest-bearing plans exist without amortization split';
@@ -167,24 +257,51 @@ BEGIN
     'remaining_scheduled_paise mismatch with multiple active EMIs';
 
   -- Payment method filter test ('upi': food 50,000 + Laptop 200,000 + Bike 100,000 = 350,000)
-  v_pm_report := public.get_financial_report('2026-12-01', '2026-12-31', NULL, NULL, 'all', NULL, 'upi', 'weekly');
+  v_pm_report := public.get_financial_report(
+    '2026-12-01'::DATE,
+    '2026-12-31'::DATE,
+    NULL::DATE,
+    NULL::DATE,
+    'all'::TEXT,
+    NULL::UUID,
+    'upi'::TEXT,
+    'weekly'::TEXT
+  );
   ASSERT (v_pm_report -> 'summary' ->> 'total_expenses_paise')::BIGINT = 350000, 'Payment method UPI filter mismatch';
 
   -- Empty period test (2025-01-01..2025-01-31)
-  v_empty_report := public.get_financial_report('2025-01-01', '2025-01-31', NULL, NULL, 'all', NULL, 'all', 'weekly');
+  v_empty_report := public.get_financial_report(
+    '2025-01-01'::DATE,
+    '2025-01-31'::DATE,
+    NULL::DATE,
+    NULL::DATE,
+    'all'::TEXT,
+    NULL::UUID,
+    'all'::TEXT,
+    'weekly'::TEXT
+  );
   ASSERT (v_empty_report -> 'summary' ->> 'total_income_paise')::BIGINT = 0;
   ASSERT (v_empty_report -> 'summary' ->> 'total_expenses_paise')::BIGINT = 0;
   ASSERT (v_empty_report -> 'summary' ->> 'average_daily_expense_paise')::BIGINT = 0;
 
   -- Zero-income EMI burden test (2026-12 filtered to 'expense' only -> total_income = 0 -> emi_to_income_ratio_pct = 0)
-  v_zero_inc_report := public.get_financial_report('2026-12-01', '2026-12-31', NULL, NULL, 'expense', NULL, 'all', 'weekly');
+  v_zero_inc_report := public.get_financial_report(
+    '2026-12-01'::DATE,
+    '2026-12-31'::DATE,
+    NULL::DATE,
+    NULL::DATE,
+    'expense'::TEXT,
+    NULL::UUID,
+    'all'::TEXT,
+    'weekly'::TEXT
+  );
   ASSERT (v_zero_inc_report -> 'summary' ->> 'total_income_paise')::BIGINT = 0;
   ASSERT (v_zero_inc_report -> 'emi_analysis' ->> 'emi_to_income_ratio_pct')::NUMERIC = 0;
 
   -- --------------------------------------------------------------------------
   -- Legacy Migration Tests (All 9 Required Cases)
   -- --------------------------------------------------------------------------
-  PERFORM public.clear_user_financial_data(true);
+  PERFORM public.clear_user_financial_data(true::BOOLEAN);
   -- Create 1 pre-existing cloud transaction & opening balance to verify Existing Cloud Data Protection
   UPDATE public.profiles SET initial_opening_balance_paise = 77700 WHERE id = v_user;
   INSERT INTO public.transactions (user_id, category_id, type, amount_paise, transaction_date, note, payment_method)
@@ -199,9 +316,9 @@ BEGIN
         'categories', jsonb_build_array(jsonb_build_object('id', 'cat_bad', 'name', 'BadCat', 'type', 'expense', 'expenseGroup', 'variable')),
         'emis', jsonb_build_array(),
         'transactions', jsonb_build_array(jsonb_build_object('id', 'tx_bad', 'type', 'expense', 'categoryId', 'cat_bad', 'amountPaise', 0, 'date', '2026-12-01'))
-      ),
-      'idem-invalid-payload',
-      false
+      )::JSONB,
+      'idem-invalid-payload'::TEXT,
+      false::BOOLEAN
     );
   EXCEPTION WHEN check_violation THEN
     v_caught := true;
@@ -247,7 +364,11 @@ BEGIN
     )
   );
 
-  v_import_1 := public.import_legacy_financial_data(v_legacy_payload, 'legacy-run-1', false);
+  v_import_1 := public.import_legacy_financial_data(
+    v_legacy_payload::JSONB,
+    'legacy-run-1'::TEXT,
+    false::BOOLEAN
+  );
   ASSERT (v_import_1 ->> 'idempotent_replay')::BOOLEAN = false;
   ASSERT (v_import_1 -> 'summary' ->> 'transactions_imported')::INTEGER = 5;
   ASSERT (v_import_1 -> 'summary' ->> 'emi_plans_imported')::INTEGER = 1;
@@ -263,7 +384,11 @@ BEGIN
     'Existing non-zero cloud opening balance was overwritten when p_replace_opening_balance = false!';
 
   -- Replay same key + same payload -> idempotent replay
-  v_import_2 := public.import_legacy_financial_data(v_legacy_payload, 'legacy-run-1', false);
+  v_import_2 := public.import_legacy_financial_data(
+    v_legacy_payload::JSONB,
+    'legacy-run-1'::TEXT,
+    false::BOOLEAN
+  );
   ASSERT (v_import_2 ->> 'idempotent_replay')::BOOLEAN = true;
   ASSERT (SELECT COUNT(*) FROM public.transactions WHERE user_id = v_user) = 6,
     'Duplicate transactions inserted on replay (expected 1 pre-existing + 5 imported = 6)';
@@ -272,9 +397,9 @@ BEGIN
   v_caught := false;
   BEGIN
     PERFORM public.import_legacy_financial_data(
-      jsonb_set(v_legacy_payload, '{user,name}', '"Tampered"'::jsonb),
-      'legacy-run-1',
-      false
+      jsonb_set(v_legacy_payload, '{user,name}', '"Tampered"'::jsonb)::JSONB,
+      'legacy-run-1'::TEXT,
+      false::BOOLEAN
     );
   EXCEPTION WHEN unique_violation THEN
     v_caught := true;

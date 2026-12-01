@@ -48,7 +48,19 @@ BEGIN
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_user::text, 'role', 'authenticated')::text, true);
 
   v_res := public.create_emi_and_record_first_payment(
-    'Concurrency EMI', 'AC', v_cat, 250000, '2026-10', '2026-10-05', 6, NULL, NULL, 5, NULL, 'upi', 'conc-init-1'
+    'Concurrency EMI'::TEXT,
+    'AC'::TEXT,
+    v_cat::UUID,
+    250000::BIGINT,
+    '2026-10'::TEXT,
+    '2026-10-05'::DATE,
+    6::INTEGER,
+    NULL::BIGINT,
+    NULL::INTEGER,
+    5::SMALLINT,
+    NULL::TEXT,
+    'upi'::public.payment_method_enum,
+    'conc-init-1'::TEXT
   );
   v_plan_id := (v_res -> 'emi_plan' ->> 'id')::UUID;
   RESET role;
@@ -60,13 +72,13 @@ BEGIN
   PERFORM dblink_send_query('sess_1', format(
     $$SET LOCAL role authenticated;
       SELECT set_config('request.jwt.claims', %L, true);
-      SELECT public.record_emi_payment(%L::uuid, '2026-11', '2026-11-05')::text;$$,
+      SELECT public.record_emi_payment(%L::uuid, '2026-11'::TEXT, '2026-11-05'::DATE)::text;$$,
     json_build_object('sub', v_user::text, 'role', 'authenticated')::text, v_plan_id
   ));
   PERFORM dblink_send_query('sess_2', format(
     $$SET LOCAL role authenticated;
       SELECT set_config('request.jwt.claims', %L, true);
-      SELECT public.record_emi_payment(%L::uuid, '2026-11', '2026-11-05')::text;$$,
+      SELECT public.record_emi_payment(%L::uuid, '2026-11'::TEXT, '2026-11-05'::DATE)::text;$$,
     json_build_object('sub', v_user::text, 'role', 'authenticated')::text, v_plan_id
   ));
 
@@ -84,13 +96,13 @@ BEGIN
   PERFORM dblink_send_query('sess_1', format(
     $$SET LOCAL role authenticated;
       SELECT set_config('request.jwt.claims', %L, true);
-      SELECT public.record_emi_payment(%L::uuid, '2026-12', '2026-12-05')::text;$$,
+      SELECT public.record_emi_payment(%L::uuid, '2026-12'::TEXT, '2026-12-05'::DATE)::text;$$,
     json_build_object('sub', v_user::text, 'role', 'authenticated')::text, v_plan_id
   ));
   PERFORM dblink_send_query('sess_2', format(
     $$SET LOCAL role authenticated;
       SELECT set_config('request.jwt.claims', %L, true);
-      SELECT public.record_emi_payment(%L::uuid, '2027-01', '2027-01-05')::text;$$,
+      SELECT public.record_emi_payment(%L::uuid, '2027-01'::TEXT, '2027-01-05'::DATE)::text;$$,
     json_build_object('sub', v_user::text, 'role', 'authenticated')::text, v_plan_id
   ));
 
@@ -132,19 +144,19 @@ $$;
 --     SET LOCAL role authenticated;
 --     SELECT set_config('request.jwt.claims', '{\"sub\":\"$USER_ID\",\"role\":\"authenticated\"}', true);
 --     SELECT (public.create_emi_and_record_first_payment(
---       'Conc EMI', 'AC',
---       (SELECT id FROM public.categories WHERE user_id='$USER_ID' AND slug='parents'),
---       250000, '2026-10', '2026-10-05', 6, NULL, NULL, 5, NULL, 'upi', 'conc-setup-1'
+--       'Conc EMI'::TEXT, 'AC'::TEXT,
+--       (SELECT id FROM public.categories WHERE user_id='$USER_ID' AND slug='parents')::UUID,
+--       250000::BIGINT, '2026-10'::TEXT, '2026-10-05'::DATE, 6::INTEGER, NULL::BIGINT, NULL::INTEGER, 5::SMALLINT, NULL::TEXT, 'upi'::public.payment_method_enum, 'conc-setup-1'::TEXT
 --     )->'emi_plan'->>'id');")
 --
 --   # 1. Parallel duplicate installment key race (one succeeds, one rejects with 23505)
---   psql "$DB_URL" -c "SET LOCAL role authenticated; SELECT set_config('request.jwt.claims','{\"sub\":\"$USER_ID\",\"role\":\"authenticated\"}',true); SELECT public.record_emi_payment('$PLAN_ID'::uuid,'2026-11','2026-11-05');" &
---   psql "$DB_URL" -c "SET LOCAL role authenticated; SELECT set_config('request.jwt.claims','{\"sub\":\"$USER_ID\",\"role\":\"authenticated\"}',true); SELECT public.record_emi_payment('$PLAN_ID'::uuid,'2026-11','2026-11-05');" &
+--   psql "$DB_URL" -c "SET LOCAL role authenticated; SELECT set_config('request.jwt.claims','{\"sub\":\"$USER_ID\",\"role\":\"authenticated\"}',true); SELECT public.record_emi_payment('$PLAN_ID'::uuid,'2026-11'::TEXT,'2026-11-05'::DATE);" &
+--   psql "$DB_URL" -c "SET LOCAL role authenticated; SELECT set_config('request.jwt.claims','{\"sub\":\"$USER_ID\",\"role\":\"authenticated\"}',true); SELECT public.record_emi_payment('$PLAN_ID'::uuid,'2026-11'::TEXT,'2026-11-05'::DATE);" &
 --   wait
 --
 --   # 2. Parallel distinct installment keys race (both succeed with monotonic numbers 3 and 4)
---   psql "$DB_URL" -c "SET LOCAL role authenticated; SELECT set_config('request.jwt.claims','{\"sub\":\"$USER_ID\",\"role\":\"authenticated\"}',true); SELECT public.record_emi_payment('$PLAN_ID'::uuid,'2026-12','2026-12-05');" &
---   psql "$DB_URL" -c "SET LOCAL role authenticated; SELECT set_config('request.jwt.claims','{\"sub\":\"$USER_ID\",\"role\":\"authenticated\"}',true); SELECT public.record_emi_payment('$PLAN_ID'::uuid,'2027-01','2027-01-05');" &
+--   psql "$DB_URL" -c "SET LOCAL role authenticated; SELECT set_config('request.jwt.claims','{\"sub\":\"$USER_ID\",\"role\":\"authenticated\"}',true); SELECT public.record_emi_payment('$PLAN_ID'::uuid,'2026-12'::TEXT,'2026-12-05'::DATE);" &
+--   psql "$DB_URL" -c "SET LOCAL role authenticated; SELECT set_config('request.jwt.claims','{\"sub\":\"$USER_ID\",\"role\":\"authenticated\"}',true); SELECT public.record_emi_payment('$PLAN_ID'::uuid,'2027-01'::TEXT,'2027-01-05'::DATE);" &
 --   wait
 --
 --   # Assert exact 4 installments numbered 1,2,3,4 & clean up

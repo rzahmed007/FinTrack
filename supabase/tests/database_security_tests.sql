@@ -148,7 +148,15 @@ BEGIN
 
   -- Create real EMI plan for User A using sanctioned atomic RPC
   v_emi_res := public.create_emi_and_record_first_payment(
-    'AC Loan', 'AC', v_cat_a_exp, 240000, '2026-12', '2026-12-02', 6, 1440000, 0
+    'AC Loan'::TEXT,
+    'AC'::TEXT,
+    v_cat_a_exp::UUID,
+    240000::BIGINT,
+    '2026-12'::TEXT,
+    '2026-12-02'::DATE,
+    6::INTEGER,
+    1440000::BIGINT,
+    0::INTEGER
   );
   v_emi_a := (v_emi_res -> 'emi_plan' ->> 'id')::UUID;
   v_emi_tx_a := (v_emi_res -> 'transaction' ->> 'id')::UUID;
@@ -237,7 +245,7 @@ BEGIN
   -- TEST 9: Direct authenticated call to internal seed helper MUST fail with 42501
   v_caught := false;
   BEGIN
-    PERFORM public.seed_default_categories_internal(v_user_b);
+    PERFORM public.seed_default_categories_internal(v_user_b::UUID);
   EXCEPTION
     WHEN insufficient_privilege THEN
       v_caught := true;
@@ -272,7 +280,7 @@ BEGIN
   -- RPC ownership check: User B calling reverse_emi_payment on User A installment fails with domain P0001
   v_caught := false;
   BEGIN
-    PERFORM public.reverse_emi_payment(v_inst_a, NULL);
+    PERFORM public.reverse_emi_payment(v_inst_a::UUID, NULL::UUID);
   EXCEPTION
     WHEN raise_exception THEN
       ASSERT SQLERRM ILIKE '%not found%', format('Unexpected error message: %s', SQLERRM);
