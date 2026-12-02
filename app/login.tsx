@@ -19,7 +19,6 @@ import {
   EyeOff,
   Lock,
   Mail,
-  Phone,
   ShieldCheck,
 } from 'lucide-react-native';
 import { BottomSheet } from '@/components/ui/BottomSheet';
@@ -34,12 +33,7 @@ import { getSupabaseConfigIssue, isSupabaseConfigured } from '@/lib/supabase';
 import { FONTS } from '@/lib/theme';
 
 const loginSchema = z.object({
-  phone: z
-    .string()
-    .transform((v) => v.replace(/[\s\-()]/g, ''))
-    .refine((v) => /^(\+91)?[6-9]\d{9}$/.test(v), {
-      message: 'Enter a valid 10-digit Indian mobile number (+91)',
-    }),
+  email: z.string().email('Enter a valid email address'),
   password: z.string().min(4, 'Password must be at least 4 characters'),
   rememberMe: z.boolean(),
 });
@@ -67,7 +61,7 @@ export default function LoginScreen() {
   } = useForm<LoginValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
-      phone: '',
+      email: '',
       password: '',
       rememberMe: true,
     },
@@ -301,18 +295,18 @@ export default function LoginScreen() {
           <View style={{ gap: 14 }}>
             <Controller
               control={control}
-              name="phone"
+              name="email"
               render={({ field }) => (
                 <Input
-                  label="Mobile Number"
-                  keyboardType="phone-pad"
+                  label="Email"
+                  keyboardType="email-address"
                   autoCapitalize="none"
-                  autoComplete="tel"
-                  placeholder="+91 98765 43210"
+                  autoComplete="email"
+                  placeholder="you@example.com"
                   value={field.value}
                   onChangeText={field.onChange}
-                  leftAdornment={<Phone size={16} color={colors.textSecondary} />}
-                  error={errors.phone?.message}
+                  leftAdornment={<Mail size={16} color={colors.textSecondary} />}
+                  error={errors.email?.message}
                 />
               )}
             />

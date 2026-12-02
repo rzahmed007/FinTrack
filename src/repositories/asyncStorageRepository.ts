@@ -236,13 +236,13 @@ class AsyncStorageAuthRepository implements IAuthRepository {
 
   async signIn(credentials: SignInCredentials): Promise<AuthSession> {
     const state = await readState();
-    const trimmedIdentifier = (credentials.email ?? credentials.phone ?? '').trim();
+    const trimmedEmail = credentials.email.trim();
     const user: UserProfile = {
       ...state.user,
-      email: credentials.email?.trim() || state.user.email,
+      email: trimmedEmail,
       name:
-        state.user.name === 'FinTrack User' && trimmedIdentifier
-          ? deriveNameFromEmail(trimmedIdentifier)
+        state.user.name === 'FinTrack User' && trimmedEmail
+          ? deriveNameFromEmail(trimmedEmail)
           : state.user.name,
     };
     state.user = user;

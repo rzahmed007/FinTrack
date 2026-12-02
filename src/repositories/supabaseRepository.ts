@@ -314,19 +314,25 @@ class SupabaseAuthRepository implements IAuthRepository {
 
     const { data, error } = await client.auth.getSession();
     if (error) {
-      throw mapSupabaseError(error, 'Unable to restore session.');
+      await client.auth.signOut().catch(() => {});
+      return null;
     }
     if (!data.session?.user) return null;
 
-    const profile = await fetchOrProvisionProfile(data.session.user);
-    return {
-      user: profile,
-      isAuthenticated: true,
-      rememberMe: true,
-      signedInAt:
-        data.session.user.last_sign_in_at ?? new Date().toISOString(),
-      mode: 'supabase',
-    };
+    try {
+      const profile = await fetchOrProvisionProfile(data.session.user);
+      return {
+        user: profile,
+        isAuthenticated: true,
+        rememberMe: true,
+        signedInAt:
+          data.session.user.last_sign_in_at ?? new Date().toISOString(),
+        mode: 'supabase',
+      };
+    } catch {
+      await client.auth.signOut().catch(() => {});
+      return null;
+    }
   }
 
   async signIn(credentials: SignInCredentials): Promise<AuthSession> {
@@ -334,21 +340,10 @@ class SupabaseAuthRepository implements IAuthRepository {
     if (!client) {
       throw new Error('Supabase credentials are not configured in .env.');
     }
-    const rawPhone = (credentials.phone ?? '').replace(/[\s\-()]/g, '');
-    const normalizedPhone = /^\+91[6-9]\d{9}$/.test(rawPhone)
-      ? rawPhone
-      : /^[6-9]\d{9}$/.test(rawPhone)
-        ? `+91${rawPhone}`
-        : rawPhone;
-
-    const { data, error } = await client.auth.signInWithPassword(
-      normalizedPhone
-        ? { phone: normalizedPhone, password: credentials.password }
-        : {
-            email: (credentials.email ?? '').trim(),
-            password: credentials.password,
-          },
-    );
+    const { data, error } = await client.auth.signInWithPassword({
+      email: credentials.email.trim(),
+      password: credentials.password,
+    });
     if (error || !data.user) {
       throw mapSupabaseError(error, 'Unable to sign in with Supabase.');
     }

@@ -23,8 +23,7 @@ import type {
 import type { CategoryBreakdownItem } from '@/utils/calculations';
 
 export interface SignInCredentials {
-  phone?: string;
-  email?: string;
+  email: string;
   password: string;
   rememberMe: boolean;
 }
