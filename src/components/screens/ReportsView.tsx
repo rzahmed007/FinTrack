@@ -532,7 +532,7 @@ export function ReportsView({ showBack = false }: { showBack?: boolean }) {
     reducedMotion ? undefined : FadeInDown.duration(260).delay(delayMs);
 
   const heroChangeLabel = cloudReportError
-    ? `Offline fallback • ${range.label}`
+    ? `Cloud sync error • ${range.label}`
     : metrics.netCashFlowChangePct !== null
       ? `${metrics.netCashFlowChangePct >= 0 ? '↑' : '↓'} ${Math.abs(metrics.netCashFlowChangePct)}% vs ${range.previousLabel}`
       : `Current • ${range.label}`;

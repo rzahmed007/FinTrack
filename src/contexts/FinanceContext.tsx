@@ -8,6 +8,7 @@ import React, {
   useState,
 } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AppState } from 'react-native';
 import {
   DEFAULT_CATEGORIES,
   DEFAULT_USER_ID,
@@ -387,6 +388,15 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     selectedMonthYear.year,
     selectedMonthYear.month,
   ]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active' && isAuthenticated) {
+        void refreshAll(true);
+      }
+    });
+    return () => sub.remove();
+  }, [isAuthenticated, refreshAll]);
 
   const toggleHideBalances = useCallback(() => {
     void hapticSelection();
