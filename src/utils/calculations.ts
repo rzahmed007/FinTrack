@@ -120,6 +120,18 @@ export function isInternalTransferTransaction(tx: Transaction): boolean {
   );
 }
 
+export function isExcludedFromLedgerTotals(tx: Transaction): boolean {
+  return isInternalTransferTransaction(tx) || tx.status === 'pending';
+}
+
+export function getCategorySlug(
+  categoryId: CategoryId,
+  categoryMap: Map<string, Category>,
+): string {
+  const cat = categoryMap.get(categoryId);
+  return cat?.slug ?? categoryId;
+}
+
 export function isFixedExpenseCategory(
   categoryId: CategoryId,
   categoryMap: Map<string, Category>,
@@ -150,7 +162,7 @@ export function calculateOpeningBalancePaise(
   let netPrior = 0;
 
   for (const tx of transactions) {
-    if (isInternalTransferTransaction(tx)) continue;
+    if (isExcludedFromLedgerTotals(tx)) continue;
     if (tx.date < monthStart) {
       if (tx.type === 'income') {
         netPrior += tx.amountPaise;
@@ -204,15 +216,16 @@ export function calculateMonthlySummary(params: {
   let variableExpensesPaise = 0;
 
   for (const tx of transactions) {
-    if (isInternalTransferTransaction(tx)) continue;
+    if (isExcludedFromLedgerTotals(tx)) continue;
     if (getMonthKeyFromDate(tx.date) !== monthKey) continue;
 
     if (tx.type === 'income') {
-      if (tx.categoryId === 'salary') {
+      const slug = getCategorySlug(tx.categoryId, categoryMap);
+      if (slug === 'salary') {
         salaryPaise += tx.amountPaise;
-      } else if (tx.categoryId === 'parent_support') {
+      } else if (slug === 'parent_support') {
         parentSupportPaise += tx.amountPaise;
-      } else if (tx.categoryId === 'freelance') {
+      } else if (slug === 'freelance') {
         freelancePaise += tx.amountPaise;
       } else {
         otherIncomePaise += tx.amountPaise;
@@ -303,7 +316,7 @@ function calculateBreakdownByType(
   let grandTotal = 0;
 
   for (const tx of transactions) {
-    if (isInternalTransferTransaction(tx)) continue;
+    if (isExcludedFromLedgerTotals(tx)) continue;
     if (tx.type !== type) continue;
     grandTotal += tx.amountPaise;
     const prev = totals.get(tx.categoryId) ?? { totalPaise: 0, count: 0 };
@@ -460,7 +473,7 @@ export function calculateDailySpendingSeries(
   const dayExpense = new Array<number>(days + 1).fill(0);
 
   for (const tx of transactions) {
-    if (isInternalTransferTransaction(tx)) continue;
+    if (isExcludedFromLedgerTotals(tx)) continue;
     if (tx.date < start || tx.date > end) continue;
     const day = parseInt(tx.date.slice(8, 10), 10);
     if (day < 1 || day > days) continue;
@@ -514,7 +527,7 @@ export function calculateYearlySummary(
   });
 
   for (const tx of transactions) {
-    if (isInternalTransferTransaction(tx)) continue;
+    if (isExcludedFromLedgerTotals(tx)) continue;
     const txYear = parseInt(tx.date.slice(0, 4), 10);
     if (txYear !== year) continue;
     const txMonth = parseInt(tx.date.slice(5, 7), 10);
@@ -523,7 +536,7 @@ export function calculateYearlySummary(
     const row = months[txMonth - 1];
     if (tx.type === 'income') {
       row.incomePaise += tx.amountPaise;
-      if (tx.categoryId === 'parent_support') {
+      if (getCategorySlug(tx.categoryId, categoryMap) === 'parent_support') {
         row.parentSupportPaise += tx.amountPaise;
       }
     } else {

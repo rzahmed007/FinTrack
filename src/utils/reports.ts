@@ -7,7 +7,7 @@ import type {
 import {
   type CategoryBreakdownItem,
   getEMIDueDateForMonth,
-  isInternalTransferTransaction,
+  isExcludedFromLedgerTotals,
 } from '@/utils/calculations';
 import { formatINR } from '@/utils/currency';
 import {
@@ -99,6 +99,8 @@ export interface EMIReportAnalysis {
   unpaidCycleCount: number;
   pendingInstallmentsCount: number | null;
   outstandingLoanPaise: number | null;
+  outstandingPrincipalPaise?: number | null;
+  remainingScheduledPaise?: number | null;
   emiToIncomeRatioPct: number;
   upcomingSchedules: EMIUpcomingSchedule[];
 }
@@ -308,7 +310,7 @@ export function filterTransactionsForRange(
   const methodFilter = filters?.paymentMethod ?? 'all';
 
   return transactions.filter((tx) => {
-    if (isInternalTransferTransaction(tx)) return false;
+    if (isExcludedFromLedgerTotals(tx)) return false;
     if (tx.date < start || tx.date > end) return false;
     if (typeFilter !== 'all' && tx.type !== typeFilter) return false;
     if (categoryFilter !== 'all' && tx.categoryId !== categoryFilter) {
@@ -630,7 +632,7 @@ export function calculatePaymentMethodBreakdown(
   let grandTotal = 0;
 
   for (const tx of transactions) {
-    if (isInternalTransferTransaction(tx)) continue;
+    if (isExcludedFromLedgerTotals(tx)) continue;
     const key: PaymentMethodBucketKey = tx.paymentMethod ?? 'unspecified';
     grandTotal += tx.amountPaise;
     const prev = stats.get(key) ?? {

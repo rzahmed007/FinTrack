@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   RefreshControl,
   ScrollView,
@@ -53,6 +53,7 @@ import { useFinance } from '@/contexts/FinanceContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useToast } from '@/contexts/ToastContext';
 import { hapticLight, hapticSelection } from '@/lib/haptics';
+import type { CloudFinancialReport } from '@/repositories/interfaces';
 import { FONTS } from '@/lib/theme';
 import {
   type ReportExportFormat,
@@ -267,6 +268,8 @@ export function ReportsView({ showBack = false }: { showBack?: boolean }) {
     isLoading,
     isRefreshing,
     refreshAll,
+    reportVersion,
+    fetchCloudReport,
     transactions,
     categories,
     emis,
@@ -295,6 +298,38 @@ export function ReportsView({ showBack = false }: { showBack?: boolean }) {
   const [drilldown, setDrilldown] = useState<DrilldownModalState | null>(null);
   const [exportingFormat, setExportingFormat] =
     useState<ReportExportFormat | null>(null);
+  const [cloudReport, setCloudReport] = useState<CloudFinancialReport | null>(
+    null,
+  );
+  const [cloudReportError, setCloudReportError] = useState<string | null>(null);
+
+  const range = useMemo(
+    () => getReportDateRange(preset, todayIST, customStart, customEnd),
+    [preset, todayIST, customStart, customEnd],
+  );
+
+  useEffect(() => {
+    let active = true;
+    fetchCloudReport(range, filters)
+      .then((res) => {
+        if (active) {
+          setCloudReportError(null);
+          setCloudReport(res);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setCloudReportError(
+            err instanceof Error
+              ? err.message
+              : 'Unable to load cloud report.',
+          );
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [fetchCloudReport, range, filters, reportVersion]);
 
   const categoryMap = useMemo(() => buildCategoryMap(categories), [categories]);
 
@@ -302,11 +337,6 @@ export function ReportsView({ showBack = false }: { showBack?: boolean }) {
     (filters.type !== 'all' ? 1 : 0) +
     (filters.categoryId !== 'all' ? 1 : 0) +
     (filters.paymentMethod !== 'all' ? 1 : 0);
-
-  const range = useMemo(
-    () => getReportDateRange(preset, todayIST, customStart, customEnd),
-    [preset, todayIST, customStart, customEnd],
-  );
 
   const periodTransactions = useMemo(
     () =>
@@ -330,7 +360,7 @@ export function ReportsView({ showBack = false }: { showBack?: boolean }) {
     [transactions, range.previousStart, range.previousEnd, filters],
   );
 
-  const metrics = useMemo(
+  const derivedMetrics = useMemo(
     () =>
       calculateReportSummaryMetrics(
         periodTransactions,
@@ -339,11 +369,13 @@ export function ReportsView({ showBack = false }: { showBack?: boolean }) {
       ),
     [periodTransactions, previousPeriodTransactions, range.elapsedDays],
   );
+  const metrics = cloudReport?.summary ?? derivedMetrics;
 
-  const groupedSeries = useMemo(
+  const derivedGroupedSeries = useMemo(
     () => calculateGroupedPeriodSeries(periodTransactions, range),
     [periodTransactions, range],
   );
+  const groupedSeries = cloudReport?.groupedSeries ?? derivedGroupedSeries;
 
   const highestSpendingPeriod = useMemo(() => {
     if (groupedSeries.length === 0) return null;
@@ -356,17 +388,20 @@ export function ReportsView({ showBack = false }: { showBack?: boolean }) {
     return maxPoint.expensePaise > 0 ? maxPoint : null;
   }, [groupedSeries]);
 
-  const expenseBreakdown = useMemo(
+  const derivedExpenseBreakdown = useMemo(
     () => calculateExpenseBreakdown(periodTransactions, categories),
     [periodTransactions, categories],
   );
+  const expenseBreakdown =
+    cloudReport?.expenseBreakdown ?? derivedExpenseBreakdown;
 
-  const incomeBreakdown = useMemo(
+  const derivedIncomeBreakdown = useMemo(
     () => calculateIncomeBreakdown(periodTransactions, categories),
     [periodTransactions, categories],
   );
+  const incomeBreakdown = cloudReport?.incomeBreakdown ?? derivedIncomeBreakdown;
 
-  const emiAnalysis = useMemo(
+  const derivedEmiAnalysis = useMemo(
     () =>
       calculateEMIReportAnalysis(
         emis,
@@ -376,11 +411,13 @@ export function ReportsView({ showBack = false }: { showBack?: boolean }) {
       ),
     [emis, periodTransactions, metrics.totalIncomePaise, todayIST],
   );
+  const emiAnalysis = cloudReport?.emiAnalysis ?? derivedEmiAnalysis;
 
-  const paymentMethods = useMemo(
+  const derivedPaymentMethods = useMemo(
     () => calculatePaymentMethodBreakdown(periodTransactions),
     [periodTransactions],
   );
+  const paymentMethods = cloudReport?.paymentMethods ?? derivedPaymentMethods;
 
   const insights = useMemo(
     () =>
@@ -494,8 +531,9 @@ export function ReportsView({ showBack = false }: { showBack?: boolean }) {
   const enterAnim = (delayMs: number) =>
     reducedMotion ? undefined : FadeInDown.duration(260).delay(delayMs);
 
-  const heroChangeLabel =
-    metrics.netCashFlowChangePct !== null
+  const heroChangeLabel = cloudReportError
+    ? `Offline fallback • ${range.label}`
+    : metrics.netCashFlowChangePct !== null
       ? `${metrics.netCashFlowChangePct >= 0 ? '↑' : '↓'} ${Math.abs(metrics.netCashFlowChangePct)}% vs ${range.previousLabel}`
       : `Current • ${range.label}`;
 

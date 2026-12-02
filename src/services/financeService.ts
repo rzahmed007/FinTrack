@@ -1,6 +1,11 @@
 import { generateId } from '@/lib/utils';
 import type { IDataRepositorySet } from '@/repositories/interfaces';
-import type { EMIItem, EMIPaymentRecord, Transaction } from '@/types/finance';
+import type {
+  EMIItem,
+  EMIPaymentRecord,
+  PaymentMethod,
+  Transaction,
+} from '@/types/finance';
 import { canRecordEMIPayment } from '@/utils/calculations';
 
 export interface RecordEMIPaymentResult {
@@ -11,9 +16,8 @@ export interface RecordEMIPaymentResult {
 
 /**
  * Records a single EMI installment payment atomically:
- * 1. Prevents duplicate payment for the same installmentKey.
- * 2. Creates exactly one expense transaction linked via emiId & emiInstallmentKey.
- * 3. Updates EMI payment history & completion status.
+ * - In Supabase Cloud mode, invokes `record_emi_payment` RPC so installment + transaction commit atomically.
+ * - In local mode, prevents duplicates and records both linked transaction & installment entry.
  */
 export async function recordEMIPayment(params: {
   repos: IDataRepositorySet;
@@ -24,6 +28,8 @@ export async function recordEMIPayment(params: {
   existingTransactions: Transaction[];
   amountPaise?: number;
   note?: string;
+  paymentMethod?: PaymentMethod;
+  idempotencyKey?: string;
 }): Promise<RecordEMIPaymentResult> {
   const {
     repos,
@@ -34,11 +40,25 @@ export async function recordEMIPayment(params: {
     existingTransactions,
     amountPaise,
     note,
+    paymentMethod,
+    idempotencyKey,
   } = params;
 
   const check = canRecordEMIPayment(emi, installmentKey, existingTransactions);
   if (!check.allowed) {
     throw new Error(check.reason ?? 'Cannot record duplicate EMI payment.');
+  }
+
+  if (repos.emis.recordPayment) {
+    return repos.emis.recordPayment(userId, {
+      emi,
+      installmentKey,
+      paidDate,
+      amountPaise,
+      note,
+      paymentMethod,
+      idempotencyKey,
+    });
   }
 
   const paidAmountPaise = Math.max(
@@ -54,6 +74,7 @@ export async function recordEMIPayment(params: {
     note:
       note?.trim() ||
       `${emi.name}${emi.emiCategory ? ` (${emi.emiCategory})` : ''} • ${installmentKey}`,
+    paymentMethod,
     emiId: emi.id,
     emiInstallmentKey: installmentKey,
   });

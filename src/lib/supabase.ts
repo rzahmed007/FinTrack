@@ -67,21 +67,112 @@ export const ExpoSecureStoreAdapter = {
   },
 };
 
-const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+const rawSupabaseUrl = (process.env.EXPO_PUBLIC_SUPABASE_URL ?? '').trim();
+const rawSupabaseAnonKey = (process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '').trim();
+
+const PLACEHOLDER_PATTERNS = [
+  'your_project',
+  'your-project',
+  'your_supabase',
+  'placeholder',
+  'example.com',
+];
+
+function isValidSupabaseUrl(value: string): boolean {
+  if (!value || value.length < 18) return false;
+  const lower = value.toLowerCase();
+  if (PLACEHOLDER_PATTERNS.some((p) => lower.includes(p))) return false;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'https:' && parsed.hostname.includes('.');
+  } catch {
+    return false;
+  }
+}
+
+function isValidSupabaseAnonKey(value: string): boolean {
+  if (!value || value.length < 30) return false;
+  const lower = value.toLowerCase();
+  if (PLACEHOLDER_PATTERNS.some((p) => lower.includes(p))) return false;
+  return !lower.includes('service_role');
+}
+
+export function getSupabaseConfigIssue(): string | null {
+  if (!rawSupabaseUrl || !rawSupabaseAnonKey) {
+    return 'Missing EXPO_PUBLIC_SUPABASE_URL or EXPO_PUBLIC_SUPABASE_ANON_KEY.';
+  }
+  if (!isValidSupabaseUrl(rawSupabaseUrl)) {
+    return 'EXPO_PUBLIC_SUPABASE_URL must be a valid https:// Supabase project URL.';
+  }
+  if (!isValidSupabaseAnonKey(rawSupabaseAnonKey)) {
+    return 'EXPO_PUBLIC_SUPABASE_ANON_KEY appears invalid or placeholder.';
+  }
+  return null;
+}
 
 export function isSupabaseConfigured(): boolean {
-  return Boolean(supabaseUrl && supabaseAnonKey);
+  return getSupabaseConfigIssue() === null;
+}
+
+export function mapSupabaseError(
+  error: unknown,
+  fallback = 'Unable to sync with FinTrack Cloud. Please retry.',
+): Error {
+  const errObj = error as { code?: string; message?: string; status?: number } | null;
+  const rawMsg =
+    error instanceof Error
+      ? error.message
+      : typeof errObj?.message === 'string'
+        ? errObj.message
+        : fallback;
+  const lower = rawMsg.toLowerCase();
+
+  if (
+    lower.includes('network request failed') ||
+    lower.includes('failed to fetch') ||
+    lower.includes('timeout') ||
+    lower.includes('aborted')
+  ) {
+    return new Error(
+      'Network unavailable. Check your internet connection and retry.',
+    );
+  }
+  if (lower.includes('invalid login credentials')) {
+    return new Error('Incorrect email or password.');
+  }
+  if (lower.includes('email not confirmed')) {
+    return new Error(
+      'Your email is not confirmed yet. Confirm it in Supabase Authentication → Users.',
+    );
+  }
+  if (lower.includes('user already registered') || lower.includes('signup')) {
+    return new Error('Public registration is disabled for this workspace.');
+  }
+  if (errObj?.code === '23505') {
+    if (lower.includes('installment') || lower.includes('emi')) {
+      return new Error('This EMI installment has already been recorded.');
+    }
+    if (lower.includes('categories')) {
+      return new Error('A category with this name already exists.');
+    }
+    if (lower.includes('idempotency')) {
+      return new Error('This request was already submitted with different data.');
+    }
+  }
+  if (errObj?.code === '42501') {
+    return new Error('Your session expired or lacks permission. Please sign in again.');
+  }
+  return new Error(rawMsg || fallback);
 }
 
 let cachedClient: SupabaseClient | null = null;
 
 export function getSupabaseClient(): SupabaseClient | null {
-  if (!supabaseUrl || !supabaseAnonKey) {
+  if (!isSupabaseConfigured()) {
     return null;
   }
   if (!cachedClient) {
-    cachedClient = createClient(supabaseUrl, supabaseAnonKey, {
+    cachedClient = createClient(rawSupabaseUrl, rawSupabaseAnonKey, {
       auth: {
         storage: ExpoSecureStoreAdapter,
         autoRefreshToken: true,

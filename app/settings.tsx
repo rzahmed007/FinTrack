@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -29,7 +29,10 @@ import { CurrencyInput } from '@/components/ui/CurrencyInput';
 import { Input } from '@/components/ui/Input';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { useAuth } from '@/contexts/AuthContext';
-import { useFinance } from '@/contexts/FinanceContext';
+import {
+  type LocalMigrationPreview,
+  useFinance,
+} from '@/contexts/FinanceContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useToast } from '@/contexts/ToastContext';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -39,9 +42,16 @@ import { formatRupeeInputValue, rupeesToPaise } from '@/utils/currency';
 export default function SettingsScreen() {
   // const router = useRouter();
   const { user, updateProfile, signOut } = useAuth();
-  const { clearAllData, exportBackupJson, importBackupJson } = useFinance();
+  const {
+    clearAllData,
+    exportBackupJson,
+    importBackupJson,
+    getLocalMigrationPreview,
+    migrateLocalDataToCloud,
+  } = useFinance();
   const { colors } = useTheme();
   const { showToast } = useToast();
+  const isCloud = isSupabaseConfigured();
 
   const [name, setName] = useState(user?.name ?? '');
   const [openingBalance, setOpeningBalance] = useState(
@@ -55,6 +65,17 @@ export default function SettingsScreen() {
   const [importText, setImportText] = useState('');
   const [isImporting, setIsImporting] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [migrationPreview, setMigrationPreview] =
+    useState<LocalMigrationPreview | null>(null);
+  const [migrateConfirmOpen, setMigrateConfirmOpen] = useState(false);
+  const [isMigrating, setIsMigrating] = useState(false);
+
+  useEffect(() => {
+    if (!isCloud) return;
+    getLocalMigrationPreview()
+      .then((preview) => setMigrationPreview(preview))
+      .catch(() => {});
+  }, [isCloud, getLocalMigrationPreview]);
 
   const handleSaveProfile = async () => {
     setSavingProfile(true);
@@ -68,8 +89,32 @@ export default function SettingsScreen() {
         title: 'Settings saved',
         description: 'Profile and opening balance updated.',
       });
+    } catch (err) {
+      showToast({
+        variant: 'error',
+        title: 'Save failed',
+        description:
+          err instanceof Error ? err.message : 'Unable to save settings.',
+      });
     } finally {
       setSavingProfile(false);
+    }
+  };
+
+  const handleMigrateLocalToCloud = async () => {
+    setIsMigrating(true);
+    try {
+      await migrateLocalDataToCloud(false);
+      setMigrateConfirmOpen(false);
+    } catch (err) {
+      showToast({
+        variant: 'error',
+        title: 'Migration failed',
+        description:
+          err instanceof Error ? err.message : 'Unable to migrate local data.',
+      });
+    } finally {
+      setIsMigrating(false);
     }
   };
 
@@ -339,13 +384,23 @@ export default function SettingsScreen() {
               gap: 10,
             }}
           >
+            {isCloud && migrationPreview?.hasData && (
+              <Button
+                variant="primary"
+                onPress={() => setMigrateConfirmOpen(true)}
+                leftIcon={<Upload size={15} color={colors.primaryForeground} />}
+                fullWidth
+              >
+                {`Migrate Device Data (${migrationPreview.transactionsCount} tx, ${migrationPreview.emisCount} EMIs)`}
+              </Button>
+            )}
             <Button
               variant="outline"
               onPress={() => setClearConfirmOpen(true)}
               leftIcon={<Trash2 size={15} color={colors.text} />}
               fullWidth
             >
-              Clear All Local Data
+              {isCloud ? 'Reset Cloud Financial Data' : 'Clear All Local Data'}
             </Button>
             <Button
               variant="danger"
@@ -416,12 +471,26 @@ export default function SettingsScreen() {
       </BottomSheet>
 
       <ConfirmationDialog
+        open={migrateConfirmOpen}
+        onClose={() => setMigrateConfirmOpen(false)}
+        onConfirm={handleMigrateLocalToCloud}
+        isLoading={isMigrating}
+        title="Migrate Device Data to Supabase Cloud?"
+        description={`Imports ${migrationPreview?.transactionsCount ?? 0} transactions and ${migrationPreview?.emisCount ?? 0} EMIs from this device into your cloud account without deleting your local backup or overwriting existing cloud records.`}
+        confirmLabel="Migrate Safely"
+      />
+
+      <ConfirmationDialog
         open={clearConfirmOpen}
         onClose={() => setClearConfirmOpen(false)}
         onConfirm={handleClearData}
         isLoading={isClearing}
-        title="Clear All Local Data?"
-        description="This will permanently clear all transactions, budget settings, EMI schedules, and savings goals from your device so you can start fresh."
+        title={isCloud ? 'Reset Cloud Financial Data?' : 'Clear All Local Data?'}
+        description={
+          isCloud
+            ? 'This will permanently delete all transactions and EMI schedules from your Supabase Cloud account and reseed the 17 default categories.'
+            : 'This will permanently clear all transactions, budget settings, EMI schedules, and savings goals from your device so you can start fresh.'
+        }
         confirmLabel="Clear Everything"
       />
     </KeyboardAvoidingView>

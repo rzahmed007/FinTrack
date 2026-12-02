@@ -58,6 +58,7 @@ export default function ActivityScreen() {
   const [endDate, setEndDate] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<Transaction | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [visibleLimit, setVisibleLimit] = useState(40);
 
   const monthKey = toMonthKey(selectedMonthYear.year, selectedMonthYear.month);
   const categoryMap = useMemo(
@@ -108,6 +109,12 @@ export default function ActivityScreen() {
     categoryMap,
   ]);
 
+  const paginatedFiltered = useMemo(
+    () => filtered.slice(0, visibleLimit),
+    [filtered, visibleLimit],
+  );
+  const hasMore = filtered.length > visibleLimit;
+
   const groupedByDate = useMemo(() => {
     const groups = new Map<
       string,
@@ -119,7 +126,7 @@ export default function ActivityScreen() {
       }
     >();
 
-    for (const tx of filtered) {
+    for (const tx of paginatedFiltered) {
       const existing = groups.get(tx.date) ?? {
         date: tx.date,
         items: [],
@@ -138,7 +145,7 @@ export default function ActivityScreen() {
     return Array.from(groups.values()).sort((a, b) =>
       b.date.localeCompare(a.date),
     );
-  }, [filtered]);
+  }, [paginatedFiltered]);
 
   const totals = useMemo(() => {
     let income = 0;
@@ -176,6 +183,8 @@ export default function ActivityScreen() {
     try {
       await deleteTransaction(deleteTarget.id);
       setDeleteTarget(null);
+    } catch {
+      // Error toast displayed by FinanceContext
     } finally {
       setIsDeleting(false);
     }
@@ -470,6 +479,15 @@ export default function ActivityScreen() {
                 </View>
               </View>
             ))}
+            {hasMore && (
+              <Button
+                variant="outline"
+                onPress={() => setVisibleLimit((prev) => prev + 40)}
+                fullWidth
+              >
+                Load More ({filtered.length - paginatedFiltered.length} remaining)
+              </Button>
+            )}
           </View>
         )}
       </ScrollView>

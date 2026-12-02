@@ -36,29 +36,40 @@ export default function IncomeScreen() {
     [categories],
   );
 
+  const resolveIncomeCategoryId = (slug: string) =>
+    categories.find((c) => (c.slug === slug || c.id === slug) && c.type === 'income')
+      ?.id ?? slug;
+
   const incomeTransactions = useMemo(
     () => monthTransactions.filter((tx) => tx.type === 'income'),
     [monthTransactions],
   );
 
   const salaryHistory = useMemo(
-    () => incomeTransactions.filter((tx) => tx.categoryId === 'salary'),
-    [incomeTransactions],
+    () =>
+      incomeTransactions.filter(
+        (tx) => (categoryMap.get(tx.categoryId)?.slug ?? tx.categoryId) === 'salary',
+      ),
+    [incomeTransactions, categoryMap],
   );
 
   const parentSupportHistory = useMemo(
     () =>
-      incomeTransactions.filter((tx) => tx.categoryId === 'parent_support'),
-    [incomeTransactions],
+      incomeTransactions.filter(
+        (tx) =>
+          (categoryMap.get(tx.categoryId)?.slug ?? tx.categoryId) ===
+          'parent_support',
+      ),
+    [incomeTransactions, categoryMap],
   );
 
   const otherIncomeHistory = useMemo(
     () =>
-      incomeTransactions.filter(
-        (tx) =>
-          tx.categoryId !== 'salary' && tx.categoryId !== 'parent_support',
-      ),
-    [incomeTransactions],
+      incomeTransactions.filter((tx) => {
+        const slug = categoryMap.get(tx.categoryId)?.slug ?? tx.categoryId;
+        return slug !== 'salary' && slug !== 'parent_support';
+      }),
+    [incomeTransactions, categoryMap],
   );
 
   const monthLabel = formatMonthYear(
@@ -91,7 +102,10 @@ export default function IncomeScreen() {
             variant="outline"
             size="sm"
             onPress={() =>
-              openQuickAdd({ type: 'income', categoryId: 'parent_support' })
+              openQuickAdd({
+                type: 'income',
+                categoryId: resolveIncomeCategoryId('parent_support'),
+              })
             }
             leftIcon={<HeartHandshake size={14} color={colors.text} />}
             style={{ flex: 1 }}
@@ -101,7 +115,10 @@ export default function IncomeScreen() {
           <Button
             size="sm"
             onPress={() =>
-              openQuickAdd({ type: 'income', categoryId: 'salary' })
+              openQuickAdd({
+                type: 'income',
+                categoryId: resolveIncomeCategoryId('salary'),
+              })
             }
             leftIcon={<Plus size={14} color={colors.primaryForeground} />}
             style={{ flex: 1 }}
@@ -223,7 +240,10 @@ export default function IncomeScreen() {
                 <Button
                   size="sm"
                   onPress={() =>
-                    openQuickAdd({ type: 'income', categoryId: 'salary' })
+                    openQuickAdd({
+                      type: 'income',
+                      categoryId: resolveIncomeCategoryId('salary'),
+                    })
                   }
                 >
                   Record Salary
@@ -326,7 +346,7 @@ export default function IncomeScreen() {
                   onPress={() =>
                     openQuickAdd({
                       type: 'income',
-                      categoryId: 'parent_support',
+                      categoryId: resolveIncomeCategoryId('parent_support'),
                     })
                   }
                 >
@@ -392,7 +412,10 @@ export default function IncomeScreen() {
               size="sm"
               variant="outline"
               onPress={() =>
-                openQuickAdd({ type: 'income', categoryId: 'freelance' })
+                openQuickAdd({
+                  type: 'income',
+                  categoryId: resolveIncomeCategoryId('freelance'),
+                })
               }
             >
               Add Entry

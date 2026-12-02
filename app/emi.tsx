@@ -25,14 +25,11 @@ import { ConfirmationDialog } from '@/components/ui/ConfirmationDialog';
 import { CurrencyInput } from '@/components/ui/CurrencyInput';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Input } from '@/components/ui/Input';
-import { useAuth } from '@/contexts/AuthContext';
 import { useFinance } from '@/contexts/FinanceContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useToast } from '@/contexts/ToastContext';
-import { DEFAULT_USER_ID } from '@/data/defaults';
 import { hapticLight, hapticSelection } from '@/lib/haptics';
 import { FONTS } from '@/lib/theme';
-import { generateId } from '@/lib/utils';
 import type { EMIItem, MonthYear } from '@/types/finance';
 import {
   formatINR,
@@ -70,7 +67,6 @@ function resolveEmiCategoryLabel(emi: EMIItem): string {
 }
 
 export default function EMIScreen() {
-  const { user } = useAuth();
   const {
     emis,
     categories,
@@ -78,6 +74,7 @@ export default function EMIScreen() {
     hideBalances,
     isRefreshing,
     refreshAll,
+    createEMIWithFirstPayment,
     payEMIInstallment,
     upsertEMI,
     deleteEMI,
@@ -100,7 +97,7 @@ export default function EMIScreen() {
 
   const defaultLedgerCategoryId = useMemo(
     () =>
-      categories.find((c) => c.id === 'ac_emi')?.id ??
+      categories.find((c) => c.slug === 'ac_emi' || c.id === 'ac_emi')?.id ??
       categories.find((c) => c.type === 'expense' && c.expenseGroup === 'fixed')
         ?.id ??
       categories.find((c) => c.type === 'expense')?.id ??
@@ -217,36 +214,20 @@ export default function EMIScreen() {
         return;
       }
 
-      const nowIso = new Date().toISOString();
-      const newEmi: EMIItem = {
-        id: generateId('emi'),
-        userId: user?.id ?? DEFAULT_USER_ID,
+      await createEMIWithFirstPayment({
         name: cleanName,
         emiCategory: emiCategoryInput,
         categoryId: defaultLedgerCategoryId,
         monthlyInstallmentPaise: amountPaise,
-        totalInstallments: null,
-        totalLoanPaise: null,
-        startDate: todayIST,
-        dueDay: 5,
-        status: 'active',
-        payments: [],
-        createdAt: nowIso,
-        updatedAt: nowIso,
-      };
-
-      const savedEmi = await upsertEMI(newEmi);
-      await payEMIInstallment({
-        emi: savedEmi,
         installmentKey,
         paidDate: todayIST,
-        amountPaise,
+        dueDay: 5,
       });
       closeForm();
     } catch (err) {
       showToast({
         variant: 'error',
-        title: 'Already paid',
+        title: 'Could not save EMI',
         description:
           err instanceof Error
             ? err.message

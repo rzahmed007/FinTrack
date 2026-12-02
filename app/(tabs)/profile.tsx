@@ -7,7 +7,7 @@ import {
   CalendarClock,
   ChevronRight,
   LogOut,
-  PiggyBank,
+  // PiggyBank,
   Settings,
   Tags,
   // Wallet,
@@ -47,12 +47,12 @@ const MODULE_LINKS = [
     route: '/emi',
     icon: CalendarClock,
   },
-  {
-    title: 'Savings',
-    subtitle: 'Goal reserves separated from expenses',
-    route: '/savings',
-    icon: PiggyBank,
-  },
+  // {
+  //   title: 'Savings',
+  //   subtitle: 'Goal reserves separated from expenses',
+  //   route: '/savings',
+  //   icon: PiggyBank,
+  // },
   {
     title: 'Reports',
     subtitle: 'Daily, weekly, monthly, yearly & CSV export',
@@ -147,7 +147,7 @@ export default function ProfileScreen() {
                   {user?.name ?? 'FinTrack User'}
                 </Text>
                 <Badge variant="outline">
-                  {isSupabaseConfigured() ? 'Supabase' : 'Local Device'}
+                  {isSupabaseConfigured() ? 'Supabase Cloud' : 'Local Device'}
                 </Badge>
               </View>
               {user?.email ? (

@@ -39,14 +39,16 @@ export function TransactionCard({
   const swipeRef = useRef<SwipeableMethods>(null);
 
   const isIncome = transaction.type === 'income';
-  const isParentSupport = transaction.categoryId === 'parent_support';
+  const catSlug = category?.slug ?? transaction.categoryId;
+  const isParentSupport = catSlug === 'parent_support';
+  const isPending = transaction.status === 'pending';
   const isFixedExpense =
     !isIncome && (Boolean(transaction.emiId) || category?.expenseGroup === 'fixed');
   const displayCategoryName =
     category?.name ??
     (transaction.emiId
       ? 'EMI Payment'
-      : transaction.categoryId === 'ac_emi'
+      : catSlug === 'ac_emi'
         ? 'AC EMI'
         : transaction.categoryId);
 
@@ -108,6 +110,7 @@ export function TransactionCard({
             {isParentSupport && <Badge variant="outline">Parent Support</Badge>}
             {isFixedExpense && <Badge variant="default">Fixed</Badge>}
             {transaction.emiId && <Badge variant="striped">EMI</Badge>}
+            {isPending && <Badge variant="outline">Pending</Badge>}
           </View>
 
           <Text

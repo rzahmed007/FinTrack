@@ -29,7 +29,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useToast } from '@/contexts/ToastContext';
 import { hapticSelection } from '@/lib/haptics';
-import { isSupabaseConfigured } from '@/lib/supabase';
+import { getSupabaseConfigIssue, isSupabaseConfigured } from '@/lib/supabase';
 import { FONTS } from '@/lib/theme';
 
 const loginSchema = z.object({
@@ -41,12 +41,16 @@ const loginSchema = z.object({
 type LoginValues = z.infer<typeof loginSchema>;
 
 export default function LoginScreen() {
-  const { isAuthenticated, signIn } = useAuth();
+  const { isAuthenticated, authError, clearAuthError, signIn, requestPasswordReset } =
+    useAuth();
   const { colors } = useTheme();
   const { showToast } = useToast();
   const insets = useSafeAreaInsets();
   const [showPassword, setShowPassword] = useState(false);
   const [forgotOpen, setForgotOpen] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
+  const [isSendingReset, setIsSendingReset] = useState(false);
+  const configIssue = getSupabaseConfigIssue();
 
   const {
     control,
@@ -70,6 +74,7 @@ export default function LoginScreen() {
   }
 
   const onSubmit = async (values: LoginValues) => {
+    clearAuthError();
     try {
       await signIn(values);
     } catch (err) {
@@ -79,6 +84,36 @@ export default function LoginScreen() {
         description:
           err instanceof Error ? err.message : 'Check your credentials.',
       });
+    }
+  };
+
+  const handleSendReset = async () => {
+    const email = resetEmail.trim();
+    if (!email || !email.includes('@')) {
+      showToast({
+        variant: 'error',
+        title: 'Enter a valid account email',
+      });
+      return;
+    }
+    setIsSendingReset(true);
+    try {
+      await requestPasswordReset(email);
+      setForgotOpen(false);
+      showToast({
+        variant: 'success',
+        title: 'Reset email sent',
+        description: 'Open the email link on this device to set a new password.',
+      });
+    } catch (err) {
+      showToast({
+        variant: 'error',
+        title: 'Reset failed',
+        description:
+          err instanceof Error ? err.message : 'Could not send reset email.',
+      });
+    } finally {
+      setIsSendingReset(false);
     }
   };
 
@@ -224,14 +259,38 @@ export default function LoginScreen() {
             >
               <Text style={{ fontFamily: FONTS.bold, color: colors.text }}>
                 {isSupabaseConfigured()
-                  ? 'Supabase Auth Connected: '
-                  : 'Local Secure Session: '}
+                  ? 'Supabase Cloud Connected: '
+                  : 'Local Device Mode: '}
               </Text>
               {isSupabaseConfigured()
-                ? 'Your session is stored securely in Expo SecureStore and synced with Supabase.'
-                : 'Your ledger is stored offline in AsyncStorage with session tokens secured in Expo SecureStore.'}
+                ? 'Your JWT session is persisted in Expo SecureStore and synced with Supabase Cloud.'
+                : configIssue
+                  ? `${configIssue} Using offline AsyncStorage mode until .env is configured.`
+                  : 'Your ledger is stored offline in AsyncStorage with session tokens secured in Expo SecureStore.'}
             </Text>
           </View>
+
+          {authError && (
+            <View
+              style={{
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: colors.text,
+                backgroundColor: colors.card,
+                padding: 12,
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: FONTS.semibold,
+                  fontSize: 12,
+                  color: colors.text,
+                }}
+              >
+                {authError}
+              </Text>
+            </View>
+          )}
 
           <View style={{ gap: 14 }}>
             <Controller
@@ -368,24 +427,58 @@ export default function LoginScreen() {
         open={forgotOpen}
         onClose={() => setForgotOpen(false)}
         title="Password Recovery"
-        description="Authentication details for FinTrack Mobile."
+        description={
+          isSupabaseConfigured()
+            ? 'Send a deep-link reset email to update your password.'
+            : 'Authentication details for FinTrack Mobile.'
+        }
       >
         <View style={{ gap: 16 }}>
-          <Text
-            style={{
-              fontFamily: FONTS.regular,
-              fontSize: 14,
-              lineHeight: 21,
-              color: colors.textSecondary,
-            }}
-          >
-            {isSupabaseConfigured()
-              ? 'Use your configured Supabase account credentials or reset your password via your Supabase project dashboard.'
-              : 'FinTrack is running in Local Mode without a remote server. Any valid email and password (4+ characters) opens your device ledger.'}
-          </Text>
-          <Button onPress={() => setForgotOpen(false)} fullWidth>
-            Got it
-          </Button>
+          {isSupabaseConfigured() ? (
+            <>
+              <Input
+                label="Account Email"
+                keyboardType="email-address"
+                autoCapitalize="none"
+                placeholder="you@example.com"
+                value={resetEmail}
+                onChangeText={setResetEmail}
+                leftAdornment={<Mail size={16} color={colors.textSecondary} />}
+              />
+              <Button
+                isLoading={isSendingReset}
+                onPress={() => void handleSendReset()}
+                fullWidth
+              >
+                Send Reset Link
+              </Button>
+              <Button
+                variant="outline"
+                onPress={() => setForgotOpen(false)}
+                fullWidth
+              >
+                Cancel
+              </Button>
+            </>
+          ) : (
+            <>
+              <Text
+                style={{
+                  fontFamily: FONTS.regular,
+                  fontSize: 14,
+                  lineHeight: 21,
+                  color: colors.textSecondary,
+                }}
+              >
+                FinTrack is running in Local Mode without a remote server. Any
+                valid email and password (4+ characters) opens your device
+                ledger.
+              </Text>
+              <Button onPress={() => setForgotOpen(false)} fullWidth>
+                Got it
+              </Button>
+            </>
+          )}
         </View>
       </BottomSheet>
     </KeyboardAvoidingView>

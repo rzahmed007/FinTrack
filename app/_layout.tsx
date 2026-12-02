@@ -1,5 +1,5 @@
 import '../global.css';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import {
   Manrope_400Regular,
@@ -15,19 +15,41 @@ import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QuickTransactionSheet } from '@/components/forms/QuickTransactionSheet';
+import { BottomSheet } from '@/components/ui/BottomSheet';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
 import { ToastHost } from '@/components/ui/ToastHost';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { FinanceProvider } from '@/contexts/FinanceContext';
 import { ThemeProvider, useTheme } from '@/contexts/ThemeContext';
-import { ToastProvider } from '@/contexts/ToastContext';
+import { ToastProvider, useToast } from '@/contexts/ToastContext';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function AppNavigator() {
-  const { isAuthenticated, isLoading } = useAuth();
-  const { theme, colors } = useTheme();
+  const {
+    isAuthenticated,
+    isLoading,
+    isPasswordRecovery,
+    dismissPasswordRecovery,
+    completePasswordRecovery,
+    userSettings,
+  } = useAuth();
+  const { theme, setTheme, colors } = useTheme();
+  const { showToast } = useToast();
   const segments = useSegments();
   const router = useRouter();
+  const [newPassword, setNewPassword] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
+
+  useEffect(() => {
+    if (
+      userSettings?.themeMode === 'light' ||
+      userSettings?.themeMode === 'dark'
+    ) {
+      setTheme(userSettings.themeMode);
+    }
+  }, [userSettings?.themeMode, setTheme]);
 
   useEffect(() => {
     if (isLoading) return;
@@ -38,6 +60,35 @@ function AppNavigator() {
       router.replace('/(tabs)');
     }
   }, [isAuthenticated, isLoading, segments, router]);
+
+  const handleCompleteRecovery = async () => {
+    if (newPassword.length < 8) {
+      showToast({
+        variant: 'error',
+        title: 'Password must be at least 8 characters',
+      });
+      return;
+    }
+    setSavingPassword(true);
+    try {
+      await completePasswordRecovery(newPassword);
+      setNewPassword('');
+      showToast({
+        variant: 'success',
+        title: 'Password updated',
+        description: 'Your account password has been updated.',
+      });
+    } catch (err) {
+      showToast({
+        variant: 'error',
+        title: 'Update failed',
+        description:
+          err instanceof Error ? err.message : 'Unable to update password.',
+      });
+    } finally {
+      setSavingPassword(false);
+    }
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -80,6 +131,36 @@ function AppNavigator() {
       )}
 
       <QuickTransactionSheet />
+      <BottomSheet
+        open={isPasswordRecovery}
+        onClose={dismissPasswordRecovery}
+        title="Set New Password"
+        description="Enter a strong new password (8+ characters) for your FinTrack account."
+      >
+        <View style={{ gap: 14 }}>
+          <Input
+            label="New Password"
+            secureTextEntry
+            placeholder="Minimum 8 characters"
+            value={newPassword}
+            onChangeText={setNewPassword}
+          />
+          <Button
+            isLoading={savingPassword}
+            onPress={() => void handleCompleteRecovery()}
+            fullWidth
+          >
+            Update Password
+          </Button>
+          <Button
+            variant="outline"
+            onPress={dismissPasswordRecovery}
+            fullWidth
+          >
+            Cancel
+          </Button>
+        </View>
+      </BottomSheet>
       <ToastHost />
     </View>
   );

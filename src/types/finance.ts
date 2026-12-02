@@ -36,13 +36,17 @@ export type CategoryId =
   | DefaultExpenseCategoryId
   | (string & {});
 
+export type TransactionStatus = 'completed' | 'pending';
+
 export interface Category {
   id: CategoryId;
+  slug?: string;
   name: string;
   type: TransactionType;
   expenseGroup?: ExpenseGroup;
   icon: string;
   isDefault: boolean;
+  isArchived?: boolean;
   sortOrder: number;
 }
 
@@ -58,6 +62,8 @@ export interface Transaction {
   note?: string;
   /** Optional payment channel */
   paymentMethod?: PaymentMethod;
+  /** Completed by default; pending entries excluded from totals */
+  status?: TransactionStatus;
   /** True for internal account transfers excluded from income/expense totals */
   isInternalTransfer?: boolean;
   /** Optional link to an EMI installment payment to enforce idempotency */
@@ -88,7 +94,7 @@ export interface BudgetConfig {
   updatedAt: string;
 }
 
-export type EMIStatus = 'active' | 'completed' | 'paused';
+export type EMIStatus = 'active' | 'completed' | 'paused' | 'archived';
 
 export interface EMIPaymentRecord {
   id: string;
@@ -114,6 +120,10 @@ export interface EMIItem {
   totalInstallments: number | null;
   /** Configurable; null when user hasn't specified total loan amount yet */
   totalLoanPaise: number | null;
+  /** Annual interest rate in basis points (e.g. 0 for zero-interest) */
+  interestRateBps?: number | null;
+  /** Server-managed monotonic installment counter */
+  nextInstallmentNumber?: number;
   startDate: string;
   dueDay: number;
   status: EMIStatus;
@@ -165,6 +175,12 @@ export interface AuthSession {
 }
 
 export type ThemeMode = 'light' | 'dark';
+
+export interface UserSettings {
+  themeMode: ThemeMode | 'system';
+  hideBalances: boolean;
+  defaultPaymentMethod?: PaymentMethod;
+}
 
 export interface MonthYear {
   year: number;

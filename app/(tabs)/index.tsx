@@ -58,6 +58,7 @@ export default function DashboardScreen() {
   const {
     isLoading,
     isRefreshing,
+    syncError,
     refreshAll,
     selectedMonthYear,
     setSelectedMonthYear,
@@ -73,6 +74,10 @@ export default function DashboardScreen() {
     () => new Map(categories.map((c) => [c.id, c])),
     [categories],
   );
+
+  const resolveCategoryId = (slug: string, type: 'income' | 'expense') =>
+    categories.find((c) => (c.slug === slug || c.id === slug) && c.type === type)
+      ?.id ?? slug;
 
   const recentTransactions = useMemo(
     () => monthTransactions.slice(0, 5),
@@ -101,14 +106,22 @@ export default function DashboardScreen() {
       label: 'Expense',
       icon: ArrowUpRight,
       filled: true,
-      onPress: () => openQuickAdd({ type: 'expense', categoryId: 'food' }),
+      onPress: () =>
+        openQuickAdd({
+          type: 'expense',
+          categoryId: resolveCategoryId('food', 'expense'),
+        }),
     },
     {
       key: 'income',
       label: 'Income',
       icon: ArrowDownLeft,
       filled: false,
-      onPress: () => openQuickAdd({ type: 'income', categoryId: 'salary' }),
+      onPress: () =>
+        openQuickAdd({
+          type: 'income',
+          categoryId: resolveCategoryId('salary', 'income'),
+        }),
     },
     {
       key: 'emi',
@@ -233,6 +246,40 @@ export default function DashboardScreen() {
             <ThemeToggle />
           </View>
         </View>
+
+        {syncError && !isLoading && (
+          <View
+            style={{
+              borderRadius: 16,
+              borderWidth: 1,
+              borderColor: colors.border,
+              backgroundColor: colors.surface,
+              padding: 14,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+            }}
+          >
+            <Text
+              style={{
+                flex: 1,
+                fontFamily: FONTS.medium,
+                fontSize: 12,
+                color: colors.text,
+              }}
+            >
+              {syncError}
+            </Text>
+            <Button
+              size="sm"
+              variant="outline"
+              onPress={() => void refreshAll(true)}
+            >
+              Retry
+            </Button>
+          </View>
+        )}
 
         {isLoading ? (
           <View style={{ gap: 14 }}>

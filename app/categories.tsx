@@ -25,7 +25,6 @@ import { Select } from '@/components/ui/Select';
 import { useFinance } from '@/contexts/FinanceContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useToast } from '@/contexts/ToastContext';
-import { DEFAULT_CATEGORIES } from '@/data/defaults';
 import { hapticSelection } from '@/lib/haptics';
 import { FONTS } from '@/lib/theme';
 import { generateId } from '@/lib/utils';
@@ -53,7 +52,12 @@ function createEmptyRow(
 }
 
 export default function CategoriesScreen() {
-  const { categories, transactions, saveCategories } = useFinance();
+  const {
+    categories,
+    transactions,
+    saveCategories,
+    restoreDefaultCategories,
+  } = useFinance();
   const { colors } = useTheme();
   const { showToast } = useToast();
 
@@ -234,6 +238,8 @@ export default function CategoriesScreen() {
     try {
       await saveCategories([...categories, ...toAdd]);
       setCreateOpen(false);
+    } catch {
+      // Error toast displayed by FinanceContext
     } finally {
       setIsSaving(false);
     }
@@ -282,6 +288,8 @@ export default function CategoriesScreen() {
       );
       await saveCategories(updated);
       setEditTarget(null);
+    } catch {
+      // Error toast displayed by FinanceContext
     } finally {
       setIsSaving(false);
     }
@@ -293,22 +301,19 @@ export default function CategoriesScreen() {
     try {
       await saveCategories(categories.filter((c) => c.id !== deleteTarget.id));
       setDeleteTarget(null);
+    } catch {
+      // Error toast displayed by FinanceContext
     } finally {
       setIsSaving(false);
     }
   };
 
   const handleRestoreDefaults = async () => {
-    const existingIds = new Set(categories.map((c) => c.id));
-    const missing = DEFAULT_CATEGORIES.filter((d) => !existingIds.has(d.id));
-    if (missing.length === 0) {
-      showToast({
-        variant: 'info',
-        title: 'All default categories are already present',
-      });
-      return;
+    try {
+      await restoreDefaultCategories();
+    } catch {
+      // Error toast displayed by FinanceContext
     }
-    await saveCategories([...categories, ...missing]);
   };
 
   const renderGroup = (title: string, items: Category[]) => {

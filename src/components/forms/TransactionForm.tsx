@@ -24,6 +24,7 @@ import type {
   CategoryId,
   PaymentMethod,
   Transaction,
+  TransactionStatus,
   TransactionType,
 } from '@/types/finance';
 import { formatRupeeInputValue, rupeesToPaise } from '@/utils/currency';
@@ -42,6 +43,7 @@ const transactionSchema = z.object({
   paymentMethod: z
     .enum(['upi', 'cash', 'debit_card', 'credit_card', 'bank_transfer'])
     .optional(),
+  status: z.enum(['completed', 'pending']),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a valid date'),
   note: z.string().max(160, 'Note must be 160 characters or less').optional(),
 });
@@ -66,6 +68,7 @@ export function TransactionForm({
   const { categories, addTransaction, editTransaction } = useFinance();
   const { colors } = useTheme();
 
+  const isLinkedEmi = Boolean(editingTransaction?.emiId);
   const defaultType: TransactionType = editingTransaction?.type ?? initialType;
 
   const getDefaultCategory = (t: TransactionType) => {
@@ -74,13 +77,15 @@ export function TransactionForm({
     }
     if (initialCategoryId) {
       const matched = categories.find(
-        (c) => c.id === initialCategoryId && c.type === t,
+        (c) =>
+          (c.id === initialCategoryId || c.slug === initialCategoryId) &&
+          c.type === t,
       );
       if (matched) return matched.id;
     }
-    const preferredId = t === 'income' ? 'salary' : 'food';
+    const preferredSlug = t === 'income' ? 'salary' : 'food';
     const preferred = categories.find(
-      (c) => c.id === preferredId && c.type === t,
+      (c) => (c.slug === preferredSlug || c.id === preferredSlug) && c.type === t,
     );
     if (preferred) return preferred.id;
     return categories.find((c) => c.type === t)?.id ?? '';
@@ -101,6 +106,7 @@ export function TransactionForm({
         : '',
       categoryId: getDefaultCategory(defaultType),
       paymentMethod: editingTransaction?.paymentMethod ?? 'upi',
+      status: editingTransaction?.status ?? 'completed',
       date: editingTransaction?.date ?? getTodayIST(),
       note: editingTransaction?.note ?? '',
     },
@@ -109,6 +115,7 @@ export function TransactionForm({
   const activeType = watch('type');
   const activeCategory = watch('categoryId');
   const activePaymentMethod = watch('paymentMethod');
+  const activeStatus = watch('status');
 
   const filteredCategories = categories.filter((c) => c.type === activeType);
 
@@ -127,6 +134,7 @@ export function TransactionForm({
         amountPaise,
         categoryId: values.categoryId,
         paymentMethod: values.paymentMethod,
+        status: isLinkedEmi ? 'completed' : (values.status as TransactionStatus),
         date: values.date,
         note: values.note,
       });
@@ -136,6 +144,7 @@ export function TransactionForm({
         amountPaise,
         categoryId: values.categoryId,
         paymentMethod: values.paymentMethod,
+        status: values.status as TransactionStatus,
         date: values.date,
         note: values.note,
       });
@@ -155,9 +164,11 @@ export function TransactionForm({
           backgroundColor: colors.surface,
           padding: 4,
           gap: 6,
+          opacity: isLinkedEmi ? 0.6 : 1,
         }}
       >
         <Pressable
+          disabled={isLinkedEmi}
           onPress={() => {
             void hapticSelection();
             setValue('type', 'expense');
@@ -197,6 +208,7 @@ export function TransactionForm({
         </Pressable>
 
         <Pressable
+          disabled={isLinkedEmi}
           onPress={() => {
             void hapticSelection();
             setValue('type', 'income');
@@ -254,86 +266,168 @@ export function TransactionForm({
       />
 
       {/* Quick Category Pills for 5-10s one-handed entry */}
-      <View style={{ gap: 8 }}>
-        <Text
-          style={{
-            fontFamily: FONTS.semibold,
-            fontSize: 11,
-            letterSpacing: 0.8,
-            textTransform: 'uppercase',
-            color: colors.textSecondary,
-          }}
-        >
-          Quick Category
-        </Text>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ gap: 8 }}
-        >
-          {filteredCategories.map((cat) => {
-            const selected = cat.id === activeCategory;
-            return (
-              <Pressable
-                key={cat.id}
-                onPress={() => {
-                  void hapticSelection();
-                  setValue('categoryId', cat.id);
-                }}
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 6,
-                  minHeight: 38,
-                  paddingHorizontal: 14,
-                  borderRadius: 9999,
-                  borderWidth: 1,
-                  borderColor: selected ? colors.primary : colors.border,
-                  backgroundColor: selected ? colors.primary : colors.card,
-                }}
-              >
-                <CategoryIcon
-                  icon={cat.icon}
-                  size={14}
-                  color={selected ? colors.primaryForeground : colors.text}
-                />
-                <Text
+      {!isLinkedEmi ? (
+        <View style={{ gap: 8 }}>
+          <Text
+            style={{
+              fontFamily: FONTS.semibold,
+              fontSize: 11,
+              letterSpacing: 0.8,
+              textTransform: 'uppercase',
+              color: colors.textSecondary,
+            }}
+          >
+            Quick Category
+          </Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ gap: 8 }}
+          >
+            {filteredCategories.map((cat) => {
+              const selected = cat.id === activeCategory;
+              return (
+                <Pressable
+                  key={cat.id}
+                  onPress={() => {
+                    void hapticSelection();
+                    setValue('categoryId', cat.id);
+                  }}
                   style={{
-                    fontFamily: selected ? FONTS.bold : FONTS.medium,
-                    fontSize: 12,
-                    color: selected ? colors.primaryForeground : colors.text,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 6,
+                    minHeight: 38,
+                    paddingHorizontal: 14,
+                    borderRadius: 9999,
+                    borderWidth: 1,
+                    borderColor: selected ? colors.primary : colors.border,
+                    backgroundColor: selected ? colors.primary : colors.card,
                   }}
                 >
-                  {cat.name}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </View>
+                  <CategoryIcon
+                    icon={cat.icon}
+                    size={14}
+                    color={selected ? colors.primaryForeground : colors.text}
+                  />
+                  <Text
+                    style={{
+                      fontFamily: selected ? FONTS.bold : FONTS.medium,
+                      fontSize: 12,
+                      color: selected ? colors.primaryForeground : colors.text,
+                    }}
+                  >
+                    {cat.name}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      ) : (
+        <View
+          style={{
+            borderRadius: 14,
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: colors.surface,
+            paddingHorizontal: 14,
+            paddingVertical: 10,
+          }}
+        >
+          <Text
+            style={{
+              fontFamily: FONTS.medium,
+              fontSize: 12,
+              color: colors.textSecondary,
+            }}
+          >
+            Linked EMI installment: amount, date, payment method, and note sync directly with EMI history.
+          </Text>
+        </View>
+      )}
 
       {/* Full Category Picker */}
-      <Controller
-        control={control}
-        name="categoryId"
-        render={({ field }) => (
-          <Select
-            label="Category"
-            inlineDropdown
-            value={field.value}
-            onChange={field.onChange}
-            error={errors.categoryId?.message}
-            options={filteredCategories.map((cat) => ({
-              value: cat.id,
-              label:
-                activeType === 'expense' && cat.expenseGroup
-                  ? `${cat.name} (${cat.expenseGroup === 'fixed' ? 'Fixed' : 'Personal'})`
-                  : cat.name,
-            }))}
-          />
-        )}
-      />
+      {!isLinkedEmi && (
+        <Controller
+          control={control}
+          name="categoryId"
+          render={({ field }) => (
+            <Select
+              label="Category"
+              inlineDropdown
+              value={field.value}
+              onChange={field.onChange}
+              error={errors.categoryId?.message}
+              options={filteredCategories.map((cat) => ({
+                value: cat.id,
+                label:
+                  activeType === 'expense' && cat.expenseGroup
+                    ? `${cat.name} (${cat.expenseGroup === 'fixed' ? 'Fixed' : 'Personal'})`
+                    : cat.name,
+              }))}
+            />
+          )}
+        />
+      )}
+
+      {/* Transaction Status */}
+      {!isLinkedEmi && (
+        <View style={{ gap: 8 }}>
+          <Text
+            style={{
+              fontFamily: FONTS.semibold,
+              fontSize: 11,
+              letterSpacing: 0.8,
+              textTransform: 'uppercase',
+              color: colors.textSecondary,
+            }}
+          >
+            Status
+          </Text>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {(
+              [
+                { value: 'completed', label: 'Completed' },
+                { value: 'pending', label: 'Pending' },
+              ] as const
+            ).map((opt) => {
+              const selected = activeStatus === opt.value;
+              return (
+                <TouchableOpacity
+                  key={opt.value}
+                  activeOpacity={0.8}
+                  onPress={() => {
+                    void hapticSelection();
+                    setValue('status', opt.value);
+                  }}
+                  style={{
+                    flex: 1,
+                    minHeight: 36,
+                    borderRadius: 9999,
+                    borderWidth: 1,
+                    borderColor: selected ? colors.primary : colors.border,
+                    backgroundColor: selected ? colors.primary : colors.card,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontFamily: selected ? FONTS.bold : FONTS.medium,
+                      fontSize: 12,
+                      color: selected ? colors.primaryForeground : colors.text,
+                    }}
+                  >
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+      )}
 
       {/* Payment Method */}
       <View style={{ gap: 8 }}>

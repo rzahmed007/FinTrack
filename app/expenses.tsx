@@ -54,6 +54,11 @@ export default function ExpensesScreen() {
     [categories],
   );
 
+  const resolveExpenseCategoryId = (slug: string) =>
+    categories.find(
+      (c) => (c.slug === slug || c.id === slug) && c.type === 'expense',
+    )?.id ?? slug;
+
   const todayIST = getTodayIST();
   const weekBounds = useMemo(() => getWeekBoundsIST(todayIST), [todayIST]);
 
@@ -125,7 +130,12 @@ export default function ExpensesScreen() {
         }}
       >
         <Button
-          onPress={() => openQuickAdd({ type: 'expense', categoryId: 'petrol' })}
+          onPress={() =>
+            openQuickAdd({
+              type: 'expense',
+              categoryId: resolveExpenseCategoryId('petrol'),
+            })
+          }
           leftIcon={<Plus size={16} color={colors.primaryForeground} />}
           fullWidth
         >
@@ -201,7 +211,10 @@ export default function ExpensesScreen() {
                 size="sm"
                 variant="outline"
                 onPress={() =>
-                  openQuickAdd({ type: 'expense', categoryId: quick.id })
+                  openQuickAdd({
+                    type: 'expense',
+                    categoryId: resolveExpenseCategoryId(quick.id),
+                  })
                 }
                 leftIcon={<Plus size={13} color={colors.text} />}
               >
