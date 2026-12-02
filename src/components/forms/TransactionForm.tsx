@@ -15,7 +15,6 @@ import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import { CurrencyInput } from '@/components/ui/CurrencyInput';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { Input } from '@/components/ui/Input';
-import { Select } from '@/components/ui/Select';
 import { useFinance } from '@/contexts/FinanceContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { hapticSelection } from '@/lib/haptics';
@@ -54,6 +53,9 @@ export interface TransactionFormProps {
   initialType?: TransactionType;
   initialCategoryId?: CategoryId;
   editingTransaction?: Transaction | null;
+  hideButtons?: boolean;
+  submitRef?: React.MutableRefObject<(() => void) | null>;
+  onSubmittingChange?: (isSubmitting: boolean) => void;
   onSuccess?: () => void;
   onCancel?: () => void;
 }
@@ -62,6 +64,9 @@ export function TransactionForm({
   initialType = 'expense',
   initialCategoryId,
   editingTransaction,
+  hideButtons = false,
+  submitRef,
+  onSubmittingChange,
   onSuccess,
   onCancel,
 }: TransactionFormProps) {
@@ -115,7 +120,6 @@ export function TransactionForm({
   const activeType = watch('type');
   const activeCategory = watch('categoryId');
   const activePaymentMethod = watch('paymentMethod');
-  const activeStatus = watch('status');
 
   const filteredCategories = categories.filter((c) => c.type === activeType);
 
@@ -125,6 +129,10 @@ export function TransactionForm({
       setValue('categoryId', filteredCategories[0].id);
     }
   }, [activeType, activeCategory, filteredCategories, setValue]);
+
+  useEffect(() => {
+    onSubmittingChange?.(isSubmitting);
+  }, [isSubmitting, onSubmittingChange]);
 
   const onSubmit = async (values: TransactionFormValues) => {
     const amountPaise = rupeesToPaise(values.amount);
@@ -151,6 +159,16 @@ export function TransactionForm({
     }
     onSuccess?.();
   };
+
+  useEffect(() => {
+    if (!submitRef) return;
+    submitRef.current = () => {
+      void handleSubmit(onSubmit)();
+    };
+    return () => {
+      submitRef.current = null;
+    };
+  });
 
   return (
     <View style={{ gap: 16 }}>
@@ -265,8 +283,29 @@ export function TransactionForm({
         )}
       />
 
-      {/* Quick Category Pills for 5-10s one-handed entry */}
-      {!isLinkedEmi ? (
+      {/* Horizontal Category Selector (No expanding vertical card) */}
+      {isLinkedEmi ? (
+        <View
+          style={{
+            borderRadius: 14,
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: colors.surface,
+            paddingHorizontal: 14,
+            paddingVertical: 10,
+          }}
+        >
+          <Text
+            style={{
+              fontFamily: FONTS.medium,
+              fontSize: 12,
+              color: colors.textSecondary,
+            }}
+          >
+            Linked EMI installment: amount, date, payment method, and note sync directly with EMI history.
+          </Text>
+        </View>
+      ) : (
         <View style={{ gap: 8 }}>
           <Text
             style={{
@@ -277,7 +316,7 @@ export function TransactionForm({
               color: colors.textSecondary,
             }}
           >
-            Quick Category
+            Category
           </Text>
           <ScrollView
             horizontal
@@ -324,108 +363,17 @@ export function TransactionForm({
               );
             })}
           </ScrollView>
-        </View>
-      ) : (
-        <View
-          style={{
-            borderRadius: 14,
-            borderWidth: 1,
-            borderColor: colors.border,
-            backgroundColor: colors.surface,
-            paddingHorizontal: 14,
-            paddingVertical: 10,
-          }}
-        >
-          <Text
-            style={{
-              fontFamily: FONTS.medium,
-              fontSize: 12,
-              color: colors.textSecondary,
-            }}
-          >
-            Linked EMI installment: amount, date, payment method, and note sync directly with EMI history.
-          </Text>
-        </View>
-      )}
-
-      {/* Full Category Picker */}
-      {!isLinkedEmi && (
-        <Controller
-          control={control}
-          name="categoryId"
-          render={({ field }) => (
-            <Select
-              label="Category"
-              inlineDropdown
-              value={field.value}
-              onChange={field.onChange}
-              error={errors.categoryId?.message}
-              options={filteredCategories.map((cat) => ({
-                value: cat.id,
-                label:
-                  activeType === 'expense' && cat.expenseGroup
-                    ? `${cat.name} (${cat.expenseGroup === 'fixed' ? 'Fixed' : 'Personal'})`
-                    : cat.name,
-              }))}
-            />
+          {errors.categoryId?.message && (
+            <Text
+              style={{
+                fontFamily: FONTS.medium,
+                fontSize: 12,
+                color: colors.text,
+              }}
+            >
+              {errors.categoryId.message}
+            </Text>
           )}
-        />
-      )}
-
-      {/* Transaction Status */}
-      {!isLinkedEmi && (
-        <View style={{ gap: 8 }}>
-          <Text
-            style={{
-              fontFamily: FONTS.semibold,
-              fontSize: 11,
-              letterSpacing: 0.8,
-              textTransform: 'uppercase',
-              color: colors.textSecondary,
-            }}
-          >
-            Status
-          </Text>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            {(
-              [
-                { value: 'completed', label: 'Completed' },
-                { value: 'pending', label: 'Pending' },
-              ] as const
-            ).map((opt) => {
-              const selected = activeStatus === opt.value;
-              return (
-                <TouchableOpacity
-                  key={opt.value}
-                  activeOpacity={0.8}
-                  onPress={() => {
-                    void hapticSelection();
-                    setValue('status', opt.value);
-                  }}
-                  style={{
-                    flex: 1,
-                    minHeight: 36,
-                    borderRadius: 9999,
-                    borderWidth: 1,
-                    borderColor: selected ? colors.primary : colors.border,
-                    backgroundColor: selected ? colors.primary : colors.card,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontFamily: selected ? FONTS.bold : FONTS.medium,
-                      fontSize: 12,
-                      color: selected ? colors.primaryForeground : colors.text,
-                    }}
-                  >
-                    {opt.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
         </View>
       )}
 
@@ -513,21 +461,23 @@ export function TransactionForm({
         )}
       />
 
-      <View style={{ gap: 10, paddingTop: 4 }}>
-        <Button
-          onPress={() => void handleSubmit(onSubmit)()}
-          isLoading={isSubmitting}
-          leftIcon={<Check size={16} color={colors.primaryForeground} />}
-          fullWidth
-        >
-          {editingTransaction ? 'Save Changes' : 'Save Transaction'}
-        </Button>
-        {onCancel && (
-          <Button variant="outline" onPress={onCancel} fullWidth>
-            Cancel
+      {!hideButtons && (
+        <View style={{ gap: 10, paddingTop: 4 }}>
+          <Button
+            onPress={() => void handleSubmit(onSubmit)()}
+            isLoading={isSubmitting}
+            leftIcon={<Check size={16} color={colors.primaryForeground} />}
+            fullWidth
+          >
+            {editingTransaction ? 'Save Changes' : 'Save Transaction'}
           </Button>
-        )}
-      </View>
+          {onCancel && (
+            <Button variant="outline" onPress={onCancel} fullWidth>
+              Cancel
+            </Button>
+          )}
+        </View>
+      )}
     </View>
   );
 }

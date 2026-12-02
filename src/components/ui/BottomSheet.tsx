@@ -18,6 +18,7 @@ export interface BottomSheetProps {
   onClose: () => void;
   title?: string;
   description?: string;
+  footer?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -26,6 +27,7 @@ export function BottomSheet({
   onClose,
   title,
   description,
+  footer,
   children,
 }: BottomSheetProps) {
   const { colors } = useTheme();
@@ -151,6 +153,21 @@ export function BottomSheet({
           >
             {children}
           </ScrollView>
+
+          {footer && (
+            <View
+              style={{
+                borderTopWidth: 1,
+                borderTopColor: colors.border,
+                backgroundColor: colors.card,
+                paddingHorizontal: 20,
+                paddingTop: 12,
+                paddingBottom: 4,
+              }}
+            >
+              {footer}
+            </View>
+          )}
         </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
