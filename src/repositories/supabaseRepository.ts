@@ -334,10 +334,21 @@ class SupabaseAuthRepository implements IAuthRepository {
     if (!client) {
       throw new Error('Supabase credentials are not configured in .env.');
     }
-    const { data, error } = await client.auth.signInWithPassword({
-      email: credentials.email.trim(),
-      password: credentials.password,
-    });
+    const rawPhone = (credentials.phone ?? '').replace(/[\s\-()]/g, '');
+    const normalizedPhone = /^\+91[6-9]\d{9}$/.test(rawPhone)
+      ? rawPhone
+      : /^[6-9]\d{9}$/.test(rawPhone)
+        ? `+91${rawPhone}`
+        : rawPhone;
+
+    const { data, error } = await client.auth.signInWithPassword(
+      normalizedPhone
+        ? { phone: normalizedPhone, password: credentials.password }
+        : {
+            email: (credentials.email ?? '').trim(),
+            password: credentials.password,
+          },
+    );
     if (error || !data.user) {
       throw mapSupabaseError(error, 'Unable to sign in with Supabase.');
     }
