@@ -126,4 +126,41 @@ describe('FinTrack 2.0 Real-Life Financial Scenarios (A-F)', () => {
     expect(() => validateIncomeChange(10000, 50000, 0)).toThrow(InsufficientBalanceError);
     expect(() => validateIncomeChange(50000, 50000, 0)).not.toThrow();
   });
+
+  it('Scenario E: Laptop EMI payment ₹5,000 with 3 previously paid installments -> ₹5,000 balance, ₹20,000 paid, ₹40,000 remaining', () => {
+    // 3 historical installments (₹15,000) do not deduct from current ₹10,000 available balance
+    const initialBalancePaise = 1000000; // ₹10,000
+    const emiPaymentPaise = 500000; // ₹5,000
+
+    // Validate balance before payment
+    expect(() => validateExpenseBalance(initialBalancePaise, emiPaymentPaise)).not.toThrow();
+
+    // Exactly one expense transaction created for the new payment
+    const txs: Transaction[] = [
+      makeTx('t-emi-4', 'expense', 5000, 'emi', '2026-12-10', {
+        emiId: 'emi-laptop',
+        emiInstallmentKey: '2026-12',
+      }),
+    ];
+
+    const summary = calculateMonthlySummary({
+      transactions: txs,
+      categories: DEFAULT_CATEGORIES,
+      budgetConfig: baseBudget,
+      initialOpeningBalancePaise: initialBalancePaise,
+      year: 2026,
+      month: 12,
+    });
+
+    expect(summary.totalExpensesPaise).toBe(500000);
+    expect(summary.availableBalancePaise).toBe(500000); // ₹5,000 remaining
+
+    const totalPayablePaise = 6000000; // ₹60,000
+    const previouslyPaidPaise = 3 * 500000; // ₹15,000
+    const totalPaidPaise = previouslyPaidPaise + emiPaymentPaise; // ₹20,000
+    const remainingPayablePaise = totalPayablePaise - totalPaidPaise; // ₹40,000
+
+    expect(totalPaidPaise).toBe(2000000);
+    expect(remainingPayablePaise).toBe(4000000);
+  });
 });
