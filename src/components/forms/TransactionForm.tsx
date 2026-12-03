@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -70,8 +70,13 @@ export function TransactionForm({
   onSuccess,
   onCancel,
 }: TransactionFormProps) {
-  const { categories, addTransaction, editTransaction } = useFinance();
+  const { categories, addTransaction, editTransaction, summary, emis, payEMIInstallment } =
+    useFinance();
   const { colors } = useTheme();
+  const [pendingExpenseDraft, setPendingExpenseDraft] =
+    useState<TransactionFormValues | null>(null);
+  const [selectedEmiId, setSelectedEmiId] = useState<string>('');
+  const [balanceError, setBalanceError] = useState<string | null>(null);
 
   const isLinkedEmi = Boolean(editingTransaction?.emiId);
   const defaultType: TransactionType = editingTransaction?.type ?? initialType;
@@ -120,6 +125,20 @@ export function TransactionForm({
   const activeType = watch('type');
   const activeCategory = watch('categoryId');
   const activePaymentMethod = watch('paymentMethod');
+  const activeAmountStr = watch('amount');
+
+  const selectedCategoryObj = categories.find((c) => c.id === activeCategory);
+  const isEmiCategorySelected =
+    activeType === 'expense' &&
+    !editingTransaction &&
+    (selectedCategoryObj?.slug === 'emi' || selectedCategoryObj?.id === 'emi');
+  const activeEmis = emis.filter((e) => e.status === 'active');
+
+  const enteredPaise = rupeesToPaise(activeAmountStr || '0');
+  const shortfallPaise =
+    activeType === 'expense' && !editingTransaction && enteredPaise > summary.availableBalancePaise
+      ? enteredPaise - summary.availableBalancePaise
+      : 0;
 
   const filteredCategories = categories.filter((c) => c.type === activeType);
 
@@ -135,7 +154,19 @@ export function TransactionForm({
   }, [isSubmitting, onSubmittingChange]);
 
   const onSubmit = async (values: TransactionFormValues) => {
+    setBalanceError(null);
     const amountPaise = rupeesToPaise(values.amount);
+
+    if (values.type === 'expense' && !editingTransaction) {
+      if (amountPaise > summary.availableBalancePaise) {
+        const diff = amountPaise - summary.availableBalancePaise;
+        setBalanceError(
+          `Insufficient balance. You need ₹${(diff / 100).toLocaleString('en-IN')} more to record this expense.`,
+        );
+        return;
+      }
+    }
+
     if (editingTransaction) {
       await editTransaction(editingTransaction.id, {
         type: values.type,
@@ -144,6 +175,17 @@ export function TransactionForm({
         paymentMethod: values.paymentMethod,
         status: isLinkedEmi ? 'completed' : (values.status as TransactionStatus),
         date: values.date,
+        note: values.note,
+      });
+    } else if (isEmiCategorySelected && selectedEmiId) {
+      const selectedEmi = activeEmis.find((e) => e.id === selectedEmiId);
+      if (!selectedEmi) throw new Error('Please select an EMI plan.');
+      await payEMIInstallment({
+        emi: selectedEmi,
+        installmentKey: values.date.slice(0, 7),
+        amountPaise,
+        paidDate: values.date,
+        paymentMethod: values.paymentMethod,
         note: values.note,
       });
     } else {
@@ -157,6 +199,20 @@ export function TransactionForm({
         note: values.note,
       });
     }
+
+    if (values.type === 'income' && pendingExpenseDraft) {
+      const draft = pendingExpenseDraft;
+      setPendingExpenseDraft(null);
+      setValue('type', 'expense');
+      setValue('amount', draft.amount);
+      setValue('categoryId', draft.categoryId);
+      setValue('date', draft.date);
+      setValue('note', draft.note ?? '');
+      setValue('paymentMethod', draft.paymentMethod);
+      setBalanceError(null);
+      return;
+    }
+
     onSuccess?.();
   };
 
@@ -172,6 +228,75 @@ export function TransactionForm({
 
   return (
     <View style={{ gap: 16 }}>
+      {(shortfallPaise > 0 || balanceError) && activeType === 'expense' && !editingTransaction ? (
+        <View
+          style={{
+            backgroundColor: '#FEF2F2',
+            borderColor: '#DC2626',
+            borderWidth: 1,
+            borderRadius: 14,
+            padding: 12,
+            gap: 8,
+          }}
+        >
+          <Text style={{ color: '#DC2626', fontSize: 13, fontWeight: '600' }}>
+            {balanceError ??
+              `Insufficient balance. You need ₹${(shortfallPaise / 100).toLocaleString('en-IN')} more to record this expense.`}
+          </Text>
+          <Button
+            size="sm"
+            variant="secondary"
+            onPress={() => {
+              setPendingExpenseDraft(watch());
+              setValue('type', 'income');
+              setBalanceError(null);
+            }}
+          >
+            Add Income
+          </Button>
+        </View>
+      ) : null}
+
+      {isEmiCategorySelected && activeEmis.length > 0 ? (
+        <View style={{ gap: 6 }}>
+          <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '600' }}>
+            Select EMI Plan
+          </Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+            {activeEmis.map((emi) => {
+              const selected = selectedEmiId === emi.id;
+              return (
+                <TouchableOpacity
+                  key={emi.id}
+                  onPress={() => {
+                    setSelectedEmiId(emi.id);
+                    setValue('amount', formatRupeeInputValue(emi.monthlyInstallmentPaise));
+                  }}
+                  style={{
+                    paddingHorizontal: 12,
+                    paddingVertical: 8,
+                    borderRadius: 9999,
+                    borderWidth: 1,
+                    borderColor: selected ? colors.primary : colors.border,
+                    backgroundColor: selected ? colors.primary : colors.card,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 13,
+                      fontWeight: '600',
+                      color: selected ? colors.primaryForeground : colors.text,
+                    }}
+                  >
+                    {emi.name} (₹{(emi.monthlyInstallmentPaise / 100).toLocaleString('en-IN')})
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+      ) : null}
+
       {/* Segmented Income / Expense Toggle */}
       <View
         style={{

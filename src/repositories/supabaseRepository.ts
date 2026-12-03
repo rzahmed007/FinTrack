@@ -642,7 +642,7 @@ class SupabaseTransactionRepository implements ITransactionRepository {
   }
 
   async create(
-    userId: string,
+    _userId: string,
     input: CreateTransactionInput,
   ): Promise<Transaction> {
     const client = getSupabaseClient();
@@ -656,24 +656,17 @@ class SupabaseTransactionRepository implements ITransactionRepository {
     const idempotencyKey = input.idempotencyKey ?? generateId('tx');
 
     const { data, error } = await client
-      .from('transactions')
-      .insert({
-        user_id: userId,
-        type: input.type,
-        amount_paise: amountPaise,
-        category_id: input.categoryId,
-        transaction_date: input.date,
-        note: input.note?.trim() ? input.note.trim().slice(0, 160) : null,
-        payment_method: input.paymentMethod ?? null,
-        status: input.status ?? 'completed',
-        is_internal_transfer: Boolean(input.isInternalTransfer),
-        emi_plan_id: input.emiId ?? null,
-        emi_installment_key: input.emiInstallmentKey ?? null,
-        idempotency_key: idempotencyKey,
+      .rpc('create_transaction_v2', {
+        p_type: input.type,
+        p_amount_paise: amountPaise,
+        p_category_id: input.categoryId,
+        p_transaction_date: input.date,
+        p_note: input.note?.trim() ? input.note.trim().slice(0, 160) : null,
+        p_payment_method: input.paymentMethod ?? 'upi',
+        p_status: input.status ?? 'completed',
+        p_is_internal_transfer: Boolean(input.isInternalTransfer),
+        p_idempotency_key: idempotencyKey,
       })
-      .select(
-        'id, user_id, category_id, emi_plan_id, emi_installment_key, type, amount_paise, transaction_date, note, payment_method, status, is_internal_transfer, created_at, updated_at',
-      )
       .single<TransactionRow>();
 
     if (error || !data) {

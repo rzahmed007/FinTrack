@@ -12,14 +12,11 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import {
   ArrowDownLeft,
   ArrowUpRight,
-  BarChart3,
   CalendarClock,
   ChevronRight,
   Eye,
   EyeOff,
-  HeartHandshake,
   Search,
-  // Wallet,
 } from 'lucide-react-native';
 import { MonthSelector } from '@/components/finance/MonthSelector';
 import { TransactionCard } from '@/components/finance/TransactionCard';
@@ -42,11 +39,11 @@ function getISTGreeting(): string {
       hour12: false,
     }).format(new Date());
     const hour = parseInt(hourStr, 10);
-    if (hour < 12) return 'Good morning!';
-    if (hour < 17) return 'Good afternoon!';
-    return 'Good evening!';
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
   } catch {
-    return 'Welcome back!';
+    return 'Welcome back';
   }
 }
 
@@ -67,6 +64,7 @@ export default function DashboardScreen() {
     summary,
     monthTransactions,
     categories,
+    emis,
     openQuickAdd,
   } = useFinance();
 
@@ -75,156 +73,86 @@ export default function DashboardScreen() {
     [categories],
   );
 
-  const resolveCategoryId = (slug: string, type: 'income' | 'expense') =>
-    categories.find((c) => (c.slug === slug || c.id === slug) && c.type === type)
-      ?.id ?? slug;
-
   const recentTransactions = useMemo(
     () => monthTransactions.slice(0, 5),
     [monthTransactions],
   );
 
-  const initials = (user?.name ?? 'FT')
-    .split(' ')
-    .map((w) => w[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
+  const upcomingEmi = useMemo(() => {
+    const active = emis.filter((e) => e.status === 'active');
+    if (active.length === 0) return null;
+    return [...active].sort((a, b) => (a.dueDay ?? 5) - (b.dueDay ?? 5))[0];
+  }, [emis]);
 
-  const formattedBalance = formatINR(summary.availableBalancePaise, {
-    hideValue: hideBalances,
-  });
-  const isNegativeBalance =
-    !hideBalances && summary.availableBalancePaise < 0;
-  const balanceNumberOnly = hideBalances
-    ? '•••••'
-    : formattedBalance.replace(/^−?₹/, '');
+  const maskValue = (paise: number) =>
+    hideBalances ? '₹•••••' : formatINR(paise);
 
-  const quickActions = [
-    {
-      key: 'expense',
-      label: 'Expense',
-      icon: ArrowUpRight,
-      filled: true,
-      onPress: () =>
-        openQuickAdd({
-          type: 'expense',
-          categoryId: resolveCategoryId('food', 'expense'),
-        }),
-    },
-    {
-      key: 'income',
-      label: 'Income',
-      icon: ArrowDownLeft,
-      filled: false,
-      onPress: () =>
-        openQuickAdd({
-          type: 'income',
-          categoryId: resolveCategoryId('salary', 'income'),
-        }),
-    },
-    {
-      key: 'emi',
-      label: 'EMI',
-      icon: CalendarClock,
-      filled: false,
-      onPress: () => router.push('/emi'),
-    },
-    {
-      key: 'reports',
-      label: 'Reports',
-      icon: BarChart3,
-      filled: false,
-      onPress: () => router.push('/(tabs)/reports'),
-    },
-  ];
+  if (isLoading) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: colors.background,
+          paddingTop: insets.top + 16,
+          paddingHorizontal: 20,
+          gap: 16,
+        }}
+      >
+        <SkeletonLoader lines={4} />
+      </View>
+    );
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView
-        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{
+          paddingTop: insets.top + 12,
+          paddingBottom: insets.bottom + 32,
+          paddingHorizontal: 20,
+          gap: 18,
+        }}
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}
-            onRefresh={() => void refreshAll(true)}
-            tintColor={colors.primary}
+            onRefresh={() => void refreshAll()}
+            tintColor={colors.text}
           />
         }
-        contentContainerStyle={{
-          paddingTop: Math.max(insets.top, 12) + 8,
-          paddingBottom: 42,
-          paddingHorizontal: 18,
-          gap: 22,
-        }}
+        showsVerticalScrollIndicator={false}
       >
-        {/* Top Greeting Header (Reference-inspired) */}
+        {/* Header */}
         <View
           style={{
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: 12,
           }}
         >
-          <TouchableOpacity
-            activeOpacity={0.75}
-            onPress={() => {
-              void hapticLight();
-              router.push('/(tabs)/profile');
-            }}
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 12,
-              flex: 1,
-            }}
-          >
-            <View
+          <View style={{ flex: 1 }}>
+            <Text
               style={{
-                height: 44,
-                width: 44,
-                borderRadius: 9999,
-                backgroundColor: colors.primary,
-                alignItems: 'center',
-                justifyContent: 'center',
+                fontFamily: FONTS.medium,
+                fontSize: 13,
+                color: colors.textSecondary,
               }}
             >
-              <Text
-                style={{
-                  fontFamily: FONTS.extrabold,
-                  fontSize: 15,
-                  color: colors.primaryForeground,
-                }}
-              >
-                {initials}
-              </Text>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text
-                style={{
-                  fontFamily: FONTS.medium,
-                  fontSize: 12,
-                  color: colors.textSecondary,
-                }}
-              >
-                {getISTGreeting()}
-              </Text>
-              <Text
-                numberOfLines={1}
-                style={{
-                  fontFamily: FONTS.extrabold,
-                  fontSize: 16,
-                  color: colors.text,
-                }}
-              >
-                {user?.name ?? 'FinTrack User'}
-              </Text>
-            </View>
-          </TouchableOpacity>
+              {getISTGreeting()},
+            </Text>
+            <Text
+              numberOfLines={1}
+              style={{
+                fontFamily: FONTS.bold,
+                fontSize: 20,
+                color: colors.text,
+              }}
+            >
+              {user?.name ?? 'FinTrack'}
+            </Text>
+          </View>
 
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <TouchableOpacity
-              activeOpacity={0.75}
               onPress={() => {
                 void hapticLight();
                 router.push('/(tabs)/activity');
@@ -234,26 +162,27 @@ export default function DashboardScreen() {
                 height: 40,
                 width: 40,
                 borderRadius: 9999,
+                backgroundColor: colors.card,
                 borderWidth: 1,
                 borderColor: colors.border,
-                backgroundColor: colors.surface,
                 alignItems: 'center',
                 justifyContent: 'center',
               }}
             >
-              <Search size={17} color={colors.text} />
+              <Search size={18} color={colors.text} />
             </TouchableOpacity>
             <ThemeToggle />
           </View>
         </View>
 
-        {syncError && !isLoading && (
+        {/* Sync Error Banner */}
+        {syncError ? (
           <View
             style={{
-              borderRadius: 16,
+              backgroundColor: isDark ? 'rgba(239,68,68,0.14)' : '#FEF2F2',
+              borderColor: '#DC2626',
               borderWidth: 1,
-              borderColor: colors.border,
-              backgroundColor: colors.surface,
+              borderRadius: 16,
               padding: 14,
               flexDirection: 'row',
               alignItems: 'center',
@@ -265,553 +194,296 @@ export default function DashboardScreen() {
               style={{
                 flex: 1,
                 fontFamily: FONTS.medium,
-                fontSize: 12,
-                color: colors.text,
+                fontSize: 13,
+                color: '#DC2626',
               }}
             >
               {syncError}
             </Text>
-            <Button
-              size="sm"
-              variant="outline"
-              onPress={() => void refreshAll(true)}
-            >
+            <Button size="sm" onPress={() => void refreshAll()}>
               Retry
             </Button>
           </View>
-        )}
+        ) : null}
 
-        {isLoading ? (
-          <View style={{ gap: 14 }}>
-            <SkeletonLoader lines={3} />
-            <SkeletonLoader lines={2} />
-            <SkeletonLoader lines={3} />
-          </View>
-        ) : (
-          <>
-            {/* Centered Hero Available Balance */}
-            <Animated.View
-              entering={FadeInDown.duration(220)}
+        {/* Hero Available Balance Card */}
+        <Animated.View
+          entering={FadeInDown.duration(300)}
+          style={{
+            backgroundColor: colors.primary,
+            borderRadius: 24,
+            padding: 20,
+            gap: 14,
+          }}
+        >
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
+            <Text
               style={{
-                alignItems: 'center',
-                paddingTop: 4,
-                paddingBottom: 2,
-                gap: 8,
+                fontFamily: FONTS.medium,
+                fontSize: 13,
+                color: isDark ? 'rgba(0,0,0,0.65)' : 'rgba(255,255,255,0.75)',
               }}
             >
-              <TouchableOpacity
-                activeOpacity={0.7}
-                onPress={toggleHideBalances}
+              Available Balance
+            </Text>
+            <TouchableOpacity
+              onPress={() => {
+                void hapticLight();
+                void toggleHideBalances();
+              }}
+              hitSlop={10}
+              accessibilityLabel={hideBalances ? 'Show balances' : 'Hide balances'}
+            >
+              {hideBalances ? (
+                <EyeOff size={18} color={colors.primaryForeground} />
+              ) : (
+                <Eye size={18} color={colors.primaryForeground} />
+              )}
+            </TouchableOpacity>
+          </View>
+
+          <Text
+            style={{
+              fontFamily: FONTS.extrabold,
+              fontSize: 34,
+              letterSpacing: -0.8,
+              color: colors.primaryForeground,
+            }}
+          >
+            {maskValue(summary.availableBalancePaise)}
+          </Text>
+
+          <MonthSelector
+            value={selectedMonthYear}
+            onChange={setSelectedMonthYear}
+          />
+        </Animated.View>
+
+        {/* Monthly Income & Expenses */}
+        <View style={{ flexDirection: 'row', gap: 12 }}>
+          <View
+            style={{
+              flex: 1,
+              backgroundColor: colors.card,
+              borderRadius: 20,
+              borderWidth: 1,
+              borderColor: colors.border,
+              padding: 16,
+              gap: 6,
+            }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <ArrowDownLeft size={16} color="#16A34A" />
+              <Text
                 style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 6,
+                  fontFamily: FONTS.medium,
+                  fontSize: 12,
+                  color: colors.textSecondary,
                 }}
               >
+                Income
+              </Text>
+            </View>
+            <Text
+              style={{
+                fontFamily: FONTS.bold,
+                fontSize: 18,
+                color: '#16A34A',
+              }}
+            >
+              {maskValue(summary.totalIncomePaise)}
+            </Text>
+          </View>
+
+          <View
+            style={{
+              flex: 1,
+              backgroundColor: colors.card,
+              borderRadius: 20,
+              borderWidth: 1,
+              borderColor: colors.border,
+              padding: 16,
+              gap: 6,
+            }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <ArrowUpRight size={16} color="#DC2626" />
+              <Text
+                style={{
+                  fontFamily: FONTS.medium,
+                  fontSize: 12,
+                  color: colors.textSecondary,
+                }}
+              >
+                Expenses
+              </Text>
+            </View>
+            <Text
+              style={{
+                fontFamily: FONTS.bold,
+                fontSize: 18,
+                color: colors.text,
+              }}
+            >
+              {maskValue(summary.totalExpensesPaise)}
+            </Text>
+          </View>
+        </View>
+
+        {/* Primary Actions: Add Income & Add Expense */}
+        <View style={{ flexDirection: 'row', gap: 12 }}>
+          <Button
+            variant="secondary"
+            style={{ flex: 1 }}
+            onPress={() => {
+              void hapticLight();
+              openQuickAdd({ type: 'income' });
+            }}
+          >
+            + Add Income
+          </Button>
+          <Button
+            variant="primary"
+            style={{ flex: 1 }}
+            onPress={() => {
+              void hapticLight();
+              openQuickAdd({ type: 'expense' });
+            }}
+          >
+            + Add Expense
+          </Button>
+        </View>
+
+        {/* Upcoming EMI (only when applicable) */}
+        {upcomingEmi ? (
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={() => {
+              void hapticLight();
+              router.push('/(tabs)/emi');
+            }}
+            style={{
+              backgroundColor: colors.card,
+              borderRadius: 20,
+              borderWidth: 1,
+              borderColor: colors.border,
+              padding: 16,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+            }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+              <View
+                style={{
+                  height: 40,
+                  width: 40,
+                  borderRadius: 12,
+                  backgroundColor: colors.surface,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <CalendarClock size={20} color={colors.text} />
+              </View>
+              <View style={{ flex: 1 }}>
                 <Text
                   style={{
                     fontFamily: FONTS.medium,
-                    fontSize: 13,
+                    fontSize: 12,
                     color: colors.textSecondary,
                   }}
                 >
-                  Available Balance
-                </Text>
-                {hideBalances ? (
-                  <EyeOff size={15} color={colors.textSecondary} />
-                ) : (
-                  <Eye size={15} color={colors.textSecondary} />
-                )}
-              </TouchableOpacity>
-
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'baseline',
-                  justifyContent: 'center',
-                }}
-              >
-                <Text
-                  style={{
-                    fontFamily: FONTS.bold,
-                    fontSize: 34,
-                    color: colors.textSecondary,
-                    marginRight: 2,
-                  }}
-                >
-                  {isNegativeBalance ? '−₹' : '₹'}
+                  Upcoming EMI • Due day {upcomingEmi.dueDay ?? 5}
                 </Text>
                 <Text
                   numberOfLines={1}
-                  adjustsFontSizeToFit
                   style={{
-                    fontFamily: FONTS.extrabold,
-                    fontSize: 42,
-                    lineHeight: 48,
+                    fontFamily: FONTS.semibold,
+                    fontSize: 15,
                     color: colors.text,
-                    letterSpacing: -1,
-                    fontVariant: ['tabular-nums'],
                   }}
                 >
-                  {balanceNumberOnly}
+                  {upcomingEmi.name}
                 </Text>
               </View>
-
-              {/* Month Switcher + Opening / Net Cash Flow Strip */}
-              <View
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text
                 style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexWrap: 'wrap',
-                  gap: 8,
-                  marginTop: 2,
+                  fontFamily: FONTS.bold,
+                  fontSize: 15,
+                  color: colors.text,
                 }}
               >
-                <MonthSelector
-                  value={selectedMonthYear}
-                  onChange={setSelectedMonthYear}
-                  compact
-                />
-                <View
-                  style={{
-                    borderRadius: 9999,
-                    borderWidth: 1,
-                    borderColor: colors.border,
-                    backgroundColor: colors.surface,
-                    paddingHorizontal: 12,
-                    paddingVertical: 7,
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontFamily: FONTS.semibold,
-                      fontSize: 11,
-                      color: colors.text,
-                      fontVariant: ['tabular-nums'],
-                    }}
-                  >
-                    Net{' '}
-                    {formatINR(summary.netCashFlowPaise, {
-                      showSign: true,
-                      hideValue: hideBalances,
-                    })}
-                  </Text>
-                </View>
-              </View>
-            </Animated.View>
+                {maskValue(upcomingEmi.monthlyInstallmentPaise)}
+              </Text>
+              <ChevronRight size={16} color={colors.textSecondary} />
+            </View>
+          </TouchableOpacity>
+        ) : null}
 
-            {/* 4 Circular Quick Action Buttons */}
-            <View
+        {/* Recent Transactions */}
+        <View style={{ gap: 12 }}>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
+            <Text
               style={{
-                flexDirection: 'row',
-                justifyContent: 'space-between',
-                paddingHorizontal: 6,
+                fontFamily: FONTS.bold,
+                fontSize: 17,
+                color: colors.text,
               }}
             >
-              {quickActions.map((action) => {
-                const Icon = action.icon;
-                return (
-                  <TouchableOpacity
-                    key={action.key}
-                    activeOpacity={0.78}
-                    onPress={() => {
-                      void hapticLight();
-                      action.onPress();
-                    }}
-                    style={{
-                      alignItems: 'center',
-                      gap: 8,
-                      width: 72,
-                    }}
-                  >
-                    <View
-                      style={{
-                        height: 56,
-                        width: 56,
-                        borderRadius: 9999,
-                        backgroundColor: action.filled
-                          ? colors.primary
-                          : colors.surface,
-                        borderWidth: action.filled ? 0 : 1,
-                        borderColor: colors.border,
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        shadowColor: '#000',
-                        shadowOpacity: isDark ? 0.25 : 0.05,
-                        shadowRadius: 8,
-                        shadowOffset: { width: 0, height: 3 },
-                        elevation: 2,
-                      }}
-                    >
-                      <Icon
-                        size={22}
-                        color={
-                          action.filled ? colors.primaryForeground : colors.text
-                        }
-                      />
-                    </View>
-                    <Text
-                      style={{
-                        fontFamily: FONTS.semibold,
-                        fontSize: 12,
-                        color: colors.text,
-                      }}
-                    >
-                      {action.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            {/* 2-Column Income (mo) & Expense (mo) Cards (Reference-inspired) */}
-            <View style={{ flexDirection: 'row', gap: 12 }}>
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => {
-                  void hapticLight();
-                  router.push('/income');
-                }}
+              Recent Transactions
+            </Text>
+            <TouchableOpacity
+              onPress={() => {
+                void hapticLight();
+                router.push('/(tabs)/activity');
+              }}
+            >
+              <Text
                 style={{
-                  flex: 1,
-                  borderRadius: 24,
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                  backgroundColor: colors.card,
-                  padding: 18,
-                  gap: 16,
-                  shadowColor: '#000',
-                  shadowOpacity: isDark ? 0.2 : 0.04,
-                  shadowRadius: 12,
-                  shadowOffset: { width: 0, height: 4 },
-                  elevation: 2,
+                  fontFamily: FONTS.semibold,
+                  fontSize: 13,
+                  color: colors.textSecondary,
                 }}
               >
-                <View
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontFamily: FONTS.semibold,
-                      fontSize: 15,
-                      color: colors.text,
-                    }}
-                  >
-                    Income{' '}
-                    <Text
-                      style={{
-                        fontFamily: FONTS.regular,
-                        fontSize: 12,
-                        color: colors.textSecondary,
-                      }}
-                    >
-                      (mo)
-                    </Text>
-                  </Text>
-                  <ChevronRight size={16} color={colors.textSecondary} />
-                </View>
+                View All Transactions
+              </Text>
+            </TouchableOpacity>
+          </View>
 
-                <View style={{ gap: 4 }}>
-                  <Text
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    style={{
-                      fontFamily: FONTS.extrabold,
-                      fontSize: 22,
-                      color: colors.text,
-                      fontVariant: ['tabular-nums'],
-                    }}
-                  >
-                    {formatINR(summary.totalIncomePaise, {
-                      hideValue: hideBalances,
-                    })}
-                  </Text>
-                  <Text
-                    numberOfLines={1}
-                    style={{
-                      fontFamily: FONTS.medium,
-                      fontSize: 11,
-                      color: colors.textSecondary,
-                      fontVariant: ['tabular-nums'],
-                    }}
-                  >
-                    Salary{' '}
-                    {formatINR(summary.salaryPaise, {
-                      compact: true,
-                      hideValue: hideBalances,
-                    })}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => {
-                  void hapticLight();
-                  router.push('/expenses');
-                }}
-                style={{
-                  flex: 1,
-                  borderRadius: 24,
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                  backgroundColor: colors.card,
-                  padding: 18,
-                  gap: 16,
-                  shadowColor: '#000',
-                  shadowOpacity: isDark ? 0.2 : 0.04,
-                  shadowRadius: 12,
-                  shadowOffset: { width: 0, height: 4 },
-                  elevation: 2,
-                }}
-              >
-                <View
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontFamily: FONTS.semibold,
-                      fontSize: 15,
-                      color: colors.text,
-                    }}
-                  >
-                    Expense{' '}
-                    <Text
-                      style={{
-                        fontFamily: FONTS.regular,
-                        fontSize: 12,
-                        color: colors.textSecondary,
-                      }}
-                    >
-                      (mo)
-                    </Text>
-                  </Text>
-                  <ChevronRight size={16} color={colors.textSecondary} />
-                </View>
-
-                <View style={{ gap: 4 }}>
-                  <Text
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    style={{
-                      fontFamily: FONTS.extrabold,
-                      fontSize: 22,
-                      color: colors.text,
-                      fontVariant: ['tabular-nums'],
-                    }}
-                  >
-                    {formatINR(summary.totalExpensesPaise, {
-                      hideValue: hideBalances,
-                    })}
-                  </Text>
-                  {/* <Text
-                    numberOfLines={1}
-                    style={{
-                      fontFamily: FONTS.medium,
-                      fontSize: 11,
-                      color: colors.textSecondary,
-                      fontVariant: ['tabular-nums'],
-                    }}
-                  >
-                    {summary.personalBudgetUtilizationPct}% budget used
-                  </Text> */}
-                </View>
-              </TouchableOpacity>
-            </View>
-
-            {/* FinTrack Core Highlights: Extra from Parents & Safe Daily Allowance */}
-            <View style={{ flexDirection: 'row', gap: 12 }}>
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => {
-                  void hapticLight();
-                  router.push('/income');
-                }}
-                style={{
-                  flex: 1,
-                  borderRadius: 20,
-                  borderWidth: 1,
-                  borderStyle: 'dashed',
-                  borderColor: colors.border,
-                  backgroundColor: colors.surface,
-                  padding: 14,
-                  gap: 6,
-                }}
-              >
-                <View
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontFamily: FONTS.semibold,
-                      fontSize: 11,
-                      color: colors.textSecondary,
-                    }}
-                  >
-                    From Parents
-                  </Text>
-                  <HeartHandshake size={14} color={colors.text} />
-                </View>
-                <Text
-                  style={{
-                    fontFamily: FONTS.extrabold,
-                    fontSize: 16,
-                    color: colors.text,
-                    fontVariant: ['tabular-nums'],
-                  }}
-                >
-                  {formatINR(summary.parentSupportPaise, {
-                    hideValue: hideBalances,
-                  })}
-                </Text>
-              </TouchableOpacity>
-
-              {/* <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => {
-                  void hapticLight();
-                  router.push('/(tabs)/budget');
-                }}
-                style={{
-                  flex: 1,
-                  borderRadius: 20,
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                  backgroundColor: colors.surface,
-                  padding: 14,
-                  gap: 6,
-                }}
-              >
-                <View
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontFamily: FONTS.semibold,
-                      fontSize: 11,
-                      color: colors.textSecondary,
-                    }}
-                  >
-                    Daily Safe Limit
-                  </Text>
-                  <Wallet size={14} color={colors.text} />
-                </View>
-                <Text
-                  style={{
-                    fontFamily: FONTS.extrabold,
-                    fontSize: 16,
-                    color: colors.text,
-                    fontVariant: ['tabular-nums'],
-                  }}
-                >
-                  {summary.remainingDaysIncludingToday > 0
-                    ? `${formatINR(summary.dailySpendingAllowancePaise, {
-                        hideValue: hideBalances,
-                      })}/d`
-                    : 'Month done'}
-                </Text>
-              </TouchableOpacity> */}
-            </View>
-
-            {/* Recent Transactions Section (Reference-inspired Elevated Container) */}
-            <View style={{ gap: 12 }}>
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  paddingHorizontal: 2,
-                }}
-              >
-                <Text
-                  style={{
-                    fontFamily: FONTS.bold,
-                    fontSize: 16,
-                    color: colors.text,
-                  }}
-                >
-                  Recent Transactions
-                </Text>
-                <TouchableOpacity
-                  activeOpacity={0.7}
-                  onPress={() => {
-                    void hapticLight();
-                    router.push('/(tabs)/activity');
-                  }}
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 3,
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontFamily: FONTS.semibold,
-                      fontSize: 13,
-                      color: colors.textSecondary,
-                    }}
-                  >
-                    See all
-                  </Text>
-                  <ChevronRight size={15} color={colors.textSecondary} />
-                </TouchableOpacity>
-              </View>
-
-              {recentTransactions.length === 0 ? (
-                <EmptyState
-                  title="No transactions this month"
-                  description="Tap Expense or Income above to record your first entry."
-                  action={
-                    <Button onPress={() => openQuickAdd({ type: 'expense' })}>
-                      Add Transaction
-                    </Button>
-                  }
+          {recentTransactions.length === 0 ? (
+            <EmptyState
+              title="No transactions yet"
+              description="Tap Add Income or Add Expense to record your first transaction this month."
+            />
+          ) : (
+            <View style={{ gap: 10 }}>
+              {recentTransactions.map((tx) => (
+                <TransactionCard
+                  key={tx.id}
+                  transaction={tx}
+                  category={categoryMap.get(tx.categoryId)}
+                  onEdit={() => openQuickAdd({ editingTransaction: tx })}
                 />
-              ) : (
-                <View
-                  style={{
-                    borderRadius: 24,
-                    borderWidth: 1,
-                    borderColor: colors.border,
-                    backgroundColor: colors.surface,
-                    padding: 10,
-                    gap: 8,
-                  }}
-                >
-                  {recentTransactions.map((tx) => (
-                    <TransactionCard
-                      key={tx.id}
-                      transaction={tx}
-                      category={categoryMap.get(tx.categoryId)}
-                      hideBalances={hideBalances}
-                      showDate
-                      onEdit={(item) =>
-                        openQuickAdd({ editingTransaction: item })
-                      }
-                    />
-                  ))}
-                </View>
-              )}
+              ))}
             </View>
-          </>
-        )}
+          )}
+        </View>
       </ScrollView>
     </View>
   );

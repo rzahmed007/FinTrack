@@ -684,3 +684,52 @@ export function calculateSavingsSummary(
     goals: goalSummaries,
   };
 }
+
+export class InsufficientBalanceError extends Error {
+  readonly shortfallPaise: number;
+  readonly availableBalancePaise: number;
+  readonly requestedAmountPaise: number;
+
+  constructor(
+    availableBalancePaise: number,
+    requestedAmountPaise: number,
+    message?: string,
+  ) {
+    const shortfallPaise = Math.max(0, requestedAmountPaise - availableBalancePaise);
+    super(
+      message ??
+        `Insufficient balance. You need ₹${(shortfallPaise / 100).toLocaleString('en-IN')} more to record this expense.`,
+    );
+    this.name = 'InsufficientBalanceError';
+    this.shortfallPaise = shortfallPaise;
+    this.availableBalancePaise = availableBalancePaise;
+    this.requestedAmountPaise = requestedAmountPaise;
+  }
+}
+
+export function validateExpenseBalance(
+  availableBalancePaise: number,
+  expenseAmountPaise: number,
+): void {
+  if (expenseAmountPaise <= 0) {
+    throw new Error('Transaction amount must be greater than zero.');
+  }
+  if (availableBalancePaise < expenseAmountPaise) {
+    throw new InsufficientBalanceError(availableBalancePaise, expenseAmountPaise);
+  }
+}
+
+export function validateIncomeChange(
+  availableBalancePaise: number,
+  oldIncomePaise: number,
+  newIncomePaise: number,
+): void {
+  const projectedBalance = availableBalancePaise - oldIncomePaise + newIncomePaise;
+  if (projectedBalance < 0) {
+    throw new InsufficientBalanceError(
+      availableBalancePaise,
+      oldIncomePaise - newIncomePaise,
+      `Cannot reduce or delete this income because it would make your available balance negative by ₹${(Math.abs(projectedBalance) / 100).toLocaleString('en-IN')}.`,
+    );
+  }
+}
