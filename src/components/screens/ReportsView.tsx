@@ -1,13 +1,29 @@
 import { useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
+import { FileDown } from 'lucide-react-native';
 import { MonthSelector } from '@/components/finance/MonthSelector';
 import { MobileHeader } from '@/components/layout/MobileHeader';
+import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { useFinance } from '@/contexts/FinanceContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { hapticSelection } from '@/lib/haptics';
 import { FONTS } from '@/lib/theme';
+import { buildReportPDF } from '@/services/reportExportService';
 import { formatINR } from '@/utils/currency';
+import { formatMonthYear, getMonthDateBounds, toMonthKey } from '@/utils/date';
+import {
+  calculateEMIReportAnalysis,
+  calculatePaymentMethodBreakdown,
+  calculateReportSummaryMetrics,
+  getReportDateRange,
+} from '@/utils/reports';
+import {
+  calculateExpenseBreakdown,
+  calculateIncomeBreakdown,
+} from '@/utils/calculations';
 
 type ReportTab = 'expense' | 'income';
 
@@ -27,6 +43,7 @@ export function ReportsView({ showBack = false }: { showBack?: boolean }) {
 
   const [tab, setTab] = useState<ReportTab>('expense');
   const [showEmiBreakdown, setShowEmiBreakdown] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   const categoryMap = useMemo(
     () => new Map(categories.map((c) => [c.id, c])),
@@ -92,6 +109,48 @@ export function ReportsView({ showBack = false }: { showBack?: boolean }) {
   const activeItems = tab === 'expense' ? expenseBreakdown.items : incomeBreakdown.items;
   const activeTotal = tab === 'expense' ? summary.totalExpensesPaise : summary.totalIncomePaise;
 
+  const handleExportPdf = async () => {
+    setExportingPdf(true);
+    try {
+      const { start, end } = getMonthDateBounds(selectedMonthYear.year, selectedMonthYear.month);
+      const label = formatMonthYear(selectedMonthYear.year, selectedMonthYear.month);
+      const range = getReportDateRange('custom', start, end, start);
+      const reportSummary = calculateReportSummaryMetrics(completedTxs, [], range.elapsedDays);
+      const expBreakdown = calculateExpenseBreakdown(completedTxs, categories);
+      const incBreakdown = calculateIncomeBreakdown(completedTxs, categories);
+      const emiAnalysis = calculateEMIReportAnalysis(
+        emis,
+        completedTxs,
+        selectedMonthYear.year,
+        toMonthKey(selectedMonthYear.year, selectedMonthYear.month),
+      );
+      const paymentMethods = calculatePaymentMethodBreakdown(completedTxs);
+
+      const pdfBytes = buildReportPDF({
+        range,
+        transactions: completedTxs,
+        categories,
+        summary: reportSummary,
+        expenseBreakdown: expBreakdown,
+        incomeBreakdown: incBreakdown,
+        emiAnalysis,
+        paymentMethods,
+      });
+
+      const mk = toMonthKey(selectedMonthYear.year, selectedMonthYear.month);
+      const file = new File(Paths.cache, `fintrack-report-${mk}.pdf`);
+      file.write(pdfBytes);
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(file.uri, {
+          mimeType: 'application/pdf',
+          dialogTitle: `FinTrack Report (${label})`,
+        });
+      }
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <MobileHeader title="Reports" showBack={showBack} />
@@ -108,6 +167,16 @@ export function ReportsView({ showBack = false }: { showBack?: boolean }) {
         showsVerticalScrollIndicator={false}
       >
         <MonthSelector value={selectedMonthYear} onChange={setSelectedMonthYear} />
+
+        <Button
+          variant="secondary"
+          leftIcon={<FileDown size={16} color={colors.text} />}
+          isLoading={exportingPdf}
+          onPress={() => void handleExportPdf()}
+          fullWidth
+        >
+          Export PDF Report
+        </Button>
 
         {/* Expense / Income Toggle */}
         <View
