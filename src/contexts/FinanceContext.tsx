@@ -229,9 +229,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const [reportVersion, setReportVersion] = useState(0);
 
   const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [categories, setCategories] = useState<Category[]>(
-    isCloud ? [] : DEFAULT_CATEGORIES,
-  );
+  const [categories, setCategories] = useState<Category[]>([]);
   const [budgetConfig, setBudgetConfig] = useState<BudgetConfig>(() =>
     createEmptyBudgetConfig(DEFAULT_USER_ID),
   );
@@ -274,7 +272,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         setTransactions([]);
         setEmis([]);
         setCloudDashboard(null);
-        setCategories(isCloud ? [] : DEFAULT_CATEGORIES);
+        setCategories([]);
         setIsLoading(false);
         setIsRefreshing(false);
         return;

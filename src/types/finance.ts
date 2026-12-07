@@ -45,6 +45,7 @@ export interface Category {
   type: TransactionType;
   expenseGroup?: ExpenseGroup;
   icon: string;
+  color?: string;
   isDefault: boolean;
   isArchived?: boolean;
   sortOrder: number;

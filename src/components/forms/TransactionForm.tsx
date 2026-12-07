@@ -70,13 +70,16 @@ export function TransactionForm({
   onSuccess,
   onCancel,
 }: TransactionFormProps) {
-  const { categories, addTransaction, editTransaction, summary, emis, payEMIInstallment } =
+  const { categories, addTransaction, editTransaction, summary, emis, payEMIInstallment, saveCategories } =
     useFinance();
   const { colors } = useTheme();
   const [pendingExpenseDraft, setPendingExpenseDraft] =
     useState<TransactionFormValues | null>(null);
   const [selectedEmiId, setSelectedEmiId] = useState<string>('');
   const [balanceError, setBalanceError] = useState<string | null>(null);
+  const [showQuickCategory, setShowQuickCategory] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [creatingCategory, setCreatingCategory] = useState(false);
 
   const isLinkedEmi = Boolean(editingTransaction?.emiId);
   const defaultType: TransactionType = editingTransaction?.type ?? initialType;
@@ -140,7 +143,7 @@ export function TransactionForm({
       ? enteredPaise - summary.availableBalancePaise
       : 0;
 
-  const filteredCategories = categories.filter((c) => c.type === activeType);
+  const filteredCategories = categories.filter((c) => c.type === activeType && !c.isArchived);
 
   useEffect(() => {
     const valid = filteredCategories.some((c) => c.id === activeCategory);
@@ -487,7 +490,75 @@ export function TransactionForm({
                 </Pressable>
               );
             })}
+            {!isLinkedEmi ? (
+              <Pressable
+                onPress={() => setShowQuickCategory((prev) => !prev)}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  minHeight: 38,
+                  paddingHorizontal: 14,
+                  borderRadius: 9999,
+                  borderWidth: 1,
+                  borderStyle: 'dashed',
+                  borderColor: colors.border,
+                  backgroundColor: colors.surface,
+                }}
+              >
+                <Text style={{ fontFamily: FONTS.semibold, fontSize: 12, color: colors.text }}>
+                  + Create Category
+                </Text>
+              </Pressable>
+            ) : null}
           </ScrollView>
+          {showQuickCategory ? (
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: 6 }}>
+              <View style={{ flex: 1 }}>
+                <Input
+                  placeholder={`New ${activeType} category`}
+                  value={newCategoryName}
+                  onChangeText={setNewCategoryName}
+                />
+              </View>
+              <Button
+                size="sm"
+                isLoading={creatingCategory}
+                onPress={async () => {
+                  const trimmed = newCategoryName.trim();
+                  if (!trimmed) return;
+                  const exists = categories.some(
+                    (c) =>
+                      c.type === activeType &&
+                      c.name.trim().toLowerCase() === trimmed.toLowerCase(),
+                  );
+                  if (exists) return;
+                  setCreatingCategory(true);
+                  try {
+                    const newCat = {
+                      id: `cat_${Date.now()}`,
+                      slug: trimmed.toLowerCase().replace(/[^a-z0-9]+/g, '_'),
+                      name: trimmed,
+                      type: activeType,
+                      expenseGroup: activeType === 'expense' ? ('variable' as const) : undefined,
+                      icon: activeType === 'income' ? 'Briefcase' : 'Tag',
+                      color: '#18181B',
+                      isDefault: false,
+                      isArchived: false,
+                      sortOrder: categories.length + 1,
+                    };
+                    await saveCategories([...categories, newCat]);
+                    setValue('categoryId', newCat.id);
+                    setNewCategoryName('');
+                    setShowQuickCategory(false);
+                  } finally {
+                    setCreatingCategory(false);
+                  }
+                }}
+              >
+                Add
+              </Button>
+            </View>
+          ) : null}
           {errors.categoryId?.message && (
             <Text
               style={{

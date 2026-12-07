@@ -127,8 +127,10 @@ BEGIN
     RAISE EXCEPTION 'Invalid or archived category for this transaction';
   END IF;
 
-  -- Validate available balance for completed non-transfer expenses
-  IF p_type = 'expense' AND p_status = 'completed' AND p_is_internal_transfer = false THEN
+  -- Validate available balance for completed non-transfer expenses (handle NULLs safely)
+  IF p_type = 'expense'
+     AND COALESCE(p_status, 'completed') = 'completed'
+     AND COALESCE(p_is_internal_transfer, false) = false THEN
     v_balance := public._get_available_balance_paise(v_user_id);
     IF v_balance < p_amount_paise THEN
       v_shortfall := p_amount_paise - v_balance;
@@ -377,6 +379,18 @@ BEGIN
     RAISE EXCEPTION 'Previously paid installments must be between 0 and total installments';
   END IF;
 
+  -- Validate EMI category ownership, type, and active status
+  IF NOT EXISTS (
+    SELECT 1
+      FROM public.categories c
+     WHERE c.id = p_category_id
+       AND c.user_id = v_user_id
+       AND c.type = 'expense'
+       AND c.is_archived = false
+  ) THEN
+    RAISE EXCEPTION 'Invalid or archived expense category for EMI plan';
+  END IF;
+
   IF p_idempotency_key IS NOT NULL THEN
     SELECT * INTO v_existing
       FROM public.emi_plans
@@ -443,7 +457,10 @@ BEGIN
       NULL,
       'hist-' || i,
       i,
-      p_monthly_installment_paise,
+      CASE
+        WHEN i = p_total_installments AND p_final_installment_paise IS NOT NULL THEN p_final_installment_paise
+        ELSE p_monthly_installment_paise
+      END,
       (p_start_date + ((i - 1) || ' months')::INTERVAL)::DATE,
       'Previously paid (imported)',
       true
@@ -457,7 +474,7 @@ $$;
 REVOKE ALL ON FUNCTION public.create_emi_plan_v2(TEXT, UUID, BIGINT, INTEGER, DATE, INTEGER, BIGINT, BIGINT, INTEGER, TEXT, TEXT, TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.create_emi_plan_v2(TEXT, UUID, BIGINT, INTEGER, DATE, INTEGER, BIGINT, BIGINT, INTEGER, TEXT, TEXT, TEXT) TO authenticated;
 
--- 7. Tighten transactions_update_own RLS to reject archived categories
+-- 7. Tighten transactions_update_own RLS to reject archived categories (fix c.type = transactions.type)
 DROP POLICY IF EXISTS transactions_update_own ON public.transactions;
 CREATE POLICY transactions_update_own
   ON public.transactions
@@ -471,7 +488,33 @@ CREATE POLICY transactions_update_own
         FROM public.categories c
        WHERE c.id = category_id
          AND c.user_id = (SELECT auth.uid())
-         AND c.type = type
+         AND c.type = transactions.type
          AND c.is_archived = false
     )
   );
+
+-- 8. Trigger guard: prevent direct PostgREST mutations from creating a negative balance
+CREATE OR REPLACE FUNCTION public._trg_transactions_balance_guard()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_user_id UUID := COALESCE(NEW.user_id, OLD.user_id);
+  v_balance BIGINT;
+BEGIN
+  PERFORM 1 FROM public.profiles WHERE id = v_user_id FOR UPDATE;
+  v_balance := public._get_available_balance_paise(v_user_id);
+  IF v_balance < 0 THEN
+    RAISE EXCEPTION 'INSUFFICIENT_BALANCE:%', ABS(v_balance);
+  END IF;
+  RETURN COALESCE(NEW, OLD);
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_transactions_balance_guard ON public.transactions;
+CREATE TRIGGER trg_transactions_balance_guard
+  AFTER INSERT OR UPDATE OR DELETE ON public.transactions
+  FOR EACH ROW
+  EXECUTE FUNCTION public._trg_transactions_balance_guard();

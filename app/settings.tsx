@@ -7,7 +7,7 @@ import {
   Text,
   View,
 } from 'react-native';
-// import { useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -50,6 +50,7 @@ export default function SettingsScreen() {
     migrateLocalDataToCloud,
   } = useFinance();
   const { colors } = useTheme();
+  const router = useRouter();
   const { showToast } = useToast();
   const isCloud = isSupabaseConfigured();
 
@@ -277,6 +278,34 @@ export default function SettingsScreen() {
           >
             Edit Monthly Salary & Fixed Plan
           </Button> */}
+        </View>
+
+        {/* Categories */}
+        <View
+          style={{
+            borderRadius: 24,
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: colors.card,
+            padding: 18,
+            gap: 12,
+          }}
+        >
+          <View style={{ gap: 2 }}>
+            <Text style={{ fontFamily: FONTS.bold, fontSize: 16, color: colors.text }}>
+              Categories
+            </Text>
+            <Text style={{ fontFamily: FONTS.medium, fontSize: 13, color: colors.textSecondary }}>
+              Add, edit, or organize your income and expense categories.
+            </Text>
+          </View>
+          <Button
+            variant="secondary"
+            onPress={() => router.push('/categories')}
+            fullWidth
+          >
+            Manage Categories
+          </Button>
         </View>
 
         {/* Monochrome Theme */}
