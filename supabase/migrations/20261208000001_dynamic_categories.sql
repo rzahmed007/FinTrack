@@ -17,14 +17,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_categories_user_type_name
 
 -- Disable automatic default category seeding for new users
 CREATE OR REPLACE FUNCTION public.seed_default_categories_internal(p_user_id UUID)
-RETURNS VOID
+RETURNS INTEGER
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 BEGIN
   -- FinTrack 2.0: New users start with zero categories
-  RETURN;
+  RETURN 0;
 END;
 $$;
 

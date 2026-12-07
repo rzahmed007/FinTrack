@@ -12,8 +12,6 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import {
   ArrowDownLeft,
   ArrowUpRight,
-  CalendarClock,
-  ChevronRight,
   Eye,
   EyeOff,
   Search,
@@ -64,7 +62,6 @@ export default function DashboardScreen() {
     summary,
     monthTransactions,
     categories,
-    emis,
     openQuickAdd,
   } = useFinance();
 
@@ -77,12 +74,6 @@ export default function DashboardScreen() {
     () => monthTransactions.slice(0, 5),
     [monthTransactions],
   );
-
-  const upcomingEmi = useMemo(() => {
-    const active = emis.filter((e) => e.status === 'active');
-    if (active.length === 0) return null;
-    return [...active].sort((a, b) => (a.dueDay ?? 5) - (b.dueDay ?? 5))[0];
-  }, [emis]);
 
   const maskValue = (paise: number) =>
     hideBalances ? '₹•••••' : formatINR(paise);
@@ -359,76 +350,6 @@ export default function DashboardScreen() {
             + Add Expense
           </Button>
         </View>
-
-        {/* Upcoming EMI (only when applicable) */}
-        {upcomingEmi ? (
-          <TouchableOpacity
-            activeOpacity={0.85}
-            onPress={() => {
-              void hapticLight();
-              router.push('/(tabs)/emi');
-            }}
-            style={{
-              backgroundColor: colors.card,
-              borderRadius: 20,
-              borderWidth: 1,
-              borderColor: colors.border,
-              padding: 16,
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-            }}
-          >
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
-              <View
-                style={{
-                  height: 40,
-                  width: 40,
-                  borderRadius: 12,
-                  backgroundColor: colors.surface,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <CalendarClock size={20} color={colors.text} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text
-                  style={{
-                    fontFamily: FONTS.medium,
-                    fontSize: 12,
-                    color: colors.textSecondary,
-                  }}
-                >
-                  Upcoming EMI • Due day {upcomingEmi.dueDay ?? 5}
-                </Text>
-                <Text
-                  numberOfLines={1}
-                  style={{
-                    fontFamily: FONTS.semibold,
-                    fontSize: 15,
-                    color: colors.text,
-                  }}
-                >
-                  {upcomingEmi.name}
-                </Text>
-              </View>
-            </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Text
-                style={{
-                  fontFamily: FONTS.bold,
-                  fontSize: 15,
-                  color: colors.text,
-                }}
-              >
-                {maskValue(upcomingEmi.monthlyInstallmentPaise)}
-              </Text>
-              <ChevronRight size={16} color={colors.textSecondary} />
-            </View>
-          </TouchableOpacity>
-        ) : null}
 
         {/* Recent Transactions */}
         <View style={{ gap: 12 }}>
