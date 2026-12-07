@@ -669,6 +669,34 @@ class SupabaseTransactionRepository implements ITransactionRepository {
       })
       .single<TransactionRow>();
 
+    if (error && error.message?.includes('Could not find the function public.create_transaction_v2')) {
+      const { data: fallbackData, error: fallbackError } = await client
+        .from('transactions')
+        .insert({
+          user_id: _userId,
+          type: input.type,
+          amount_paise: amountPaise,
+          category_id: input.categoryId,
+          transaction_date: input.date,
+          note: input.note?.trim() ? input.note.trim().slice(0, 160) : null,
+          payment_method: input.paymentMethod ?? 'upi',
+          status: input.status ?? 'completed',
+          is_internal_transfer: Boolean(input.isInternalTransfer),
+          emi_plan_id: input.emiId ?? null,
+          emi_installment_key: input.emiInstallmentKey ?? null,
+          idempotency_key: idempotencyKey,
+        })
+        .select(
+          'id, user_id, category_id, emi_plan_id, emi_installment_key, type, amount_paise, transaction_date, note, payment_method, status, is_internal_transfer, created_at, updated_at',
+        )
+        .single<TransactionRow>();
+
+      if (fallbackError || !fallbackData) {
+        throw mapSupabaseError(fallbackError, 'Failed to save transaction.');
+      }
+      return mapTransactionRow(fallbackData);
+    }
+
     if (error || !data) {
       throw mapSupabaseError(error, 'Failed to save transaction.');
     }
