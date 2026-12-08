@@ -1,7 +1,7 @@
 import { Pressable, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ChevronLeft, Eye, EyeOff } from 'lucide-react-native';
+import { ChevronLeft, Eye, EyeOff, User } from 'lucide-react-native';
 import { MonthSelector } from '@/components/finance/MonthSelector';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { useFinance } from '@/contexts/FinanceContext';
@@ -149,6 +149,26 @@ export function MobileHeader({
           </Pressable>
         )}
         <ThemeToggle />
+        {!showBack && (
+          <TouchableOpacity
+            activeOpacity={0.75}
+            onPress={() => router.push('/settings')}
+            accessibilityLabel="Profile and Settings"
+            hitSlop={8}
+            style={{
+              height: 40,
+              width: 40,
+              borderRadius: 9999,
+              borderWidth: 1,
+              borderColor: colors.border,
+              backgroundColor: colors.card,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <User size={16} color={colors.text} />
+          </TouchableOpacity>
+        )}
       </View>
     </View>
   );

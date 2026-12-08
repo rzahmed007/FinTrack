@@ -1,6 +1,6 @@
 import { Tabs } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BarChart3, CalendarClock, Home, ListOrdered, Settings } from 'lucide-react-native';
+import { BarChart3, CalendarClock, Home, ListOrdered } from 'lucide-react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import { hapticSelection } from '@/lib/haptics';
 import { FONTS } from '@/lib/theme';
@@ -66,20 +66,6 @@ export default function TabsLayout() {
         }}
         listeners={{ tabPress: () => void hapticSelection() }}
       />
-
-      <Tabs.Screen
-        name="settings"
-        options={{
-          title: 'Settings',
-          tabBarIcon: ({ color, size }) => <Settings size={size - 2} color={color} />,
-        }}
-        listeners={{ tabPress: () => void hapticSelection() }}
-      />
-
-      {/* Hidden legacy tab routes */}
-      <Tabs.Screen name="add" options={{ href: null }} />
-      <Tabs.Screen name="budget" options={{ href: null }} />
-      <Tabs.Screen name="profile" options={{ href: null }} />
     </Tabs>
   );
 }
