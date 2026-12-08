@@ -1560,7 +1560,7 @@ export function createSupabaseRepositories(): IDataRepositorySet {
       const client = getSupabaseClient();
       if (!client) throw new Error('Supabase client is not configured.');
       const { error } = await client.rpc('clear_user_financial_data', {
-        p_reseed_defaults: true,
+        p_reseed_defaults: false,
       });
       if (error) {
         throw mapSupabaseError(error, 'Failed to reset cloud financial data.');

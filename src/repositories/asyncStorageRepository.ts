@@ -1,7 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import {
-  DEFAULT_CATEGORIES,
   DEFAULT_USER_ID,
   createEmptyBudgetConfig,
 } from '@/data/defaults';
@@ -77,7 +76,7 @@ function createEmptyState(email = ''): StoredFinanceState {
 
   return {
     user,
-    categories: DEFAULT_CATEGORIES,
+    categories: [],
     budgetsByMonth: {
       default: createEmptyBudgetConfig(user.id, 'default'),
     },
@@ -120,16 +119,6 @@ async function readState(): Promise<StoredFinanceState> {
           !parsed.migratedIncomeSourcesV1 &&
           Array.isArray(parsed.categories)
         ) {
-          const existingIds = new Set(parsed.categories.map((c) => c.id));
-          const missingIncomeDefaults = DEFAULT_CATEGORIES.filter(
-            (c) => c.type === 'income' && !existingIds.has(c.id),
-          );
-          if (missingIncomeDefaults.length > 0) {
-            parsed.categories = [
-              ...parsed.categories,
-              ...missingIncomeDefaults,
-            ];
-          }
           parsed.migratedIncomeSourcesV1 = true;
           migrated = true;
         }
