@@ -14,6 +14,7 @@ import {
   ArrowUpRight,
   Eye,
   EyeOff,
+  User,
   Search,
 } from 'lucide-react-native';
 import { MonthSelector } from '@/components/finance/MonthSelector';
@@ -163,6 +164,24 @@ export default function DashboardScreen() {
               <Search size={18} color={colors.text} />
             </TouchableOpacity>
             <ThemeToggle />
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={() => router.push('/settings')}
+              accessibilityLabel="Profile and Settings"
+              hitSlop={8}
+              style={{
+                height: 40,
+                width: 40,
+                borderRadius: 9999,
+                borderWidth: 1,
+                borderColor: colors.border,
+                backgroundColor: colors.card,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <User size={16} color={colors.text} />
+            </TouchableOpacity>
           </View>
         </View>
 
